@@ -68,10 +68,14 @@ browser = [
 yaml = [
     "pyyaml>=6.0.5",
 ]
+pdf = [
+    "reportlab>=4.0,<5",
+]
 all = [
     "mcp>=2.3,<3",
     "playwright>=1.50,<2",
     "pyyaml>=6.0.5",
+    "reportlab>=4.0,<5",
 ]
 
 [build-system]
