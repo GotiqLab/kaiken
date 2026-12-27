@@ -688,7 +688,7 @@ def test_mcp_sandbox_tool_description_mentions_tools_guide_and_leads(tmp_path):
 
 def test_mcp_skill_returns_guide_and_pack_index_and_loads_one_pack(tmp_path):
     packs = skills_module.list_skills()
-    assert len(packs) == 61
+    assert len(packs) == 62
 
     async def scenario() -> None:
         server = build_server(tmp_path)

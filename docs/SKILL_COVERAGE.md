@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-27.
 
-Kaiken has 61 built-in skill packs. During the methodology review we read the public Strix skills, the Shannon prompt set and the
+Kaiken has 62 built-in skill packs. During the methodology review we read the public Strix skills, the Shannon prompt set and the
 PentestGPT Supervisor/Executor design in the local evaluation checkouts. This
 file maps those source topics to the Kaiken pack that carries the method. The
 `fix-verification` pack is adapted from Strix. See
@@ -172,7 +172,7 @@ The Strix `README.md` is an index and maps to no single pack.
 `exploit-chaining`, `exploit-frameworks`, `file-upload-path-traversal`,
 `fix-verification`, `framework-deep-dives`, `graphql-and-websockets`, `grpc`,
 `header-injection`, `http-request-smuggling`, `identity-platforms`,
-`information-disclosure`, `kubernetes-and-containers`, `ldap-and-xpath`,
+`information-disclosure`, `kubernetes-and-containers`, `kubernetes-security`, `ldap-and-xpath`,
 `llm-and-ai-apps`, `mass-assignment`, `mcp-servers`, `mobile-app-analysis`,
 `nosql-injection`, `oauth-sso-saml`, `observability-stacks`, `passkeys`,
 `password-cracking`, `php-and-aspnet`, `planner-executor-discipline`,

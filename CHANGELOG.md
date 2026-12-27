@@ -28,6 +28,19 @@ own alpha track.
     radare2, rizin, MobSF, Frida and objection. Dynamic device work, the BloodHound
     CE server and FACT stay operator-hosted. Scope, approval and proof gates are
     unchanged.
+  - A defensive `kubernetes-security` skill pack reviews a cluster, kubelet, etcd,
+    dashboard or workload for misconfigurations and gives remediation, read-only,
+    as the companion to the adversarial `kubernetes-and-containers` pack. The
+    library now has 62 built-in skill packs.
+  - The own loop can call tools from operator-allowlisted external MCP servers with
+    `kaiken run`/`kaiken scan --mcp-connect-file`. Each server is read-only by
+    default, its tool descriptions and results are treated as untrusted data, a
+    write tool needs `--allow-write`, and credentials come only from environment
+    variables named in the file.
+  - `kaiken scan --email-login-file` completes a magic-link or OTP email login: the
+    agent reads the one-time link or code from a mailbox over read-only IMAP TLS with
+    a `mail_login` tool. Credentials come only from environment variables named in the
+    file, nothing in the inbox is modified, and the login needs `--allow-write`.
   - `kaiken preflight` checks the key and model answer, and that the model does not
     refuse plainly authorized security work.
   - `kaiken scan --config FILE` reads target, scope, mode and logins from one JSON,

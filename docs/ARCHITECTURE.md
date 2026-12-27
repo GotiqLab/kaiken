@@ -586,7 +586,7 @@ Each pack is `data/skills/<slug>/SKILL.md` with YAML-style frontmatter (`name`,
 validates names against `^[a-z0-9][a-z0-9-]{0,63}$`, and returns the raw markdown
 through `load_skill`. `skill_index()` is included in the first message of the
 root loop, and scan and loop prompts tell the model to load only the matching
-packs, not all of them. 61 packs ship in the wheel:
+packs, not all of them. 62 packs ship in the wheel:
 access-control-idor, active-directory-attack-paths, ai-agent-security,
 api-security, api-surface-testing, argument-and-parser-edge-cases,
 authentication-jwt, binary-and-firmware-reversing, browser-security,
@@ -596,6 +596,7 @@ csrf, desktop-apps, expert-methodology, exploit-chaining, exploit-frameworks,
 file-upload-path-traversal, fix-verification, framework-deep-dives,
 graphql-and-websockets, grpc, header-injection, http-request-smuggling,
 identity-platforms, information-disclosure, kubernetes-and-containers,
+kubernetes-security,
 ldap-and-xpath, llm-and-ai-apps, mass-assignment, mcp-servers,
 mobile-app-analysis, nosql-injection, oauth-sso-saml, observability-stacks,
 passkeys, password-cracking, php-and-aspnet, planner-executor-discipline,
@@ -1201,7 +1202,7 @@ container is removed at shutdown or case switch. Docker being missing returns
 the existing sandbox error and the command never runs on the host.
 `kaiken_record_finding` wraps `Harness.record_finding`. `kaiken_skill` is
 read-only: an empty name returns the "Which tool, when" guide and the index of
-all 61 packs, and a name returns that pack text. `kaiken_prove` and `kaiken_set`
+all 62 packs, and a name returns that pack text. `kaiken_prove` and `kaiken_set`
 accept plain text list fields where the service supports them. The server
 lifespan and `kaiken mcp`'s try/finally call the cleanup hook, which closes the
 browser, removes the sandbox container, closes WebSocket sessions and stops the

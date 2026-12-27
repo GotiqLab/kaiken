@@ -76,7 +76,7 @@ These are the main features of v0.8.0, and they are tested.
   listener.
 - Coverage artifact (`coverage.json`), `kaiken export --format coverage`,
   `kaiken surface` (with `--skip`), compact `surface_sweep` /
-  `kaiken_surface_sweep` batch triage, 61 built-in skill packs including
+  `kaiken_surface_sweep` batch triage, 62 built-in skill packs including
   `expert-methodology`, recon, GraphQL and WebSockets, OAuth and SAML, cache and
   host headers, SSTI and deserialization, cloud providers, Kubernetes, identity
   platforms, request smuggling, session/MFA takeover, LLM and agentic apps,

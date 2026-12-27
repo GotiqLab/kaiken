@@ -42,6 +42,7 @@ EXPECTED = {
     "identity-platforms",
     "information-disclosure",
     "kubernetes-and-containers",
+    "kubernetes-security",
     "ldap-and-xpath",
     "llm-and-ai-apps",
     "mass-assignment",

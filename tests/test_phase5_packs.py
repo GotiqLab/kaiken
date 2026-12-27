@@ -53,6 +53,7 @@ EXPECTED_PACKS = {
     "identity-platforms",
     "information-disclosure",
     "kubernetes-and-containers",
+    "kubernetes-security",
     "ldap-and-xpath",
     "llm-and-ai-apps",
     "mass-assignment",
@@ -339,7 +340,7 @@ def test_pack_count_and_names():
     names = [item.name for item in list_skills()]
     assert names == sorted(names)
     assert set(names) == EXPECTED_PACKS
-    assert len(names) == 61
+    assert len(names) == 62
     assert not (set(names) & REMOVED_PACKS)
 
 
@@ -680,43 +681,43 @@ def test_api_security_does_not_promise_missing_grpc_steps():
 
 def test_docs_counts_and_lists_match():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "**61 skill packs**" in readme
+    assert "**62 skill packs**" in readme
     reference = (ROOT / "docs" / "REFERENCE.md").read_text(encoding="utf-8")
-    assert "61 built-in security knowledge packs" in reference
-    assert "all 61 packs" in reference
-    assert "61 built-in security packs" in reference
-    load_line = next(line for line in reference.splitlines() if "load one of 61" in line)
+    assert "62 built-in security knowledge packs" in reference
+    assert "all 62 packs" in reference
+    assert "62 built-in security packs" in reference
+    load_line = next(line for line in reference.splitlines() if "load one of 62" in line)
     for name in EXPECTED_PACKS:
         assert f"`{name}`" in load_line, name
     for name in REMOVED_PACKS:
         assert f"`{name}`" not in load_line, name
 
     arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    assert "61 packs ship in the wheel" in arch
-    assert "all 61 packs" in arch
+    assert "62 packs ship in the wheel" in arch
+    assert "all 62 packs" in arch
     for name in EXPECTED_PACKS:
         assert name in arch, name
 
     vision = (ROOT / "docs" / "VISION.md").read_text(encoding="utf-8")
-    assert "61 built-in skill packs" in vision
+    assert "62 built-in skill packs" in vision
 
     coverage = (ROOT / "docs" / "SKILL_COVERAGE.md").read_text(encoding="utf-8")
-    assert "Kaiken has 61 built-in skill packs" in coverage
+    assert "Kaiken has 62 built-in skill packs" in coverage
     for name in EXPECTED_PACKS:
         assert f"`{name}`" in coverage, name
     for name in REMOVED_PACKS:
         assert f"`{name}`" not in coverage, name
 
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "61 built-in" in changelog
+    assert "62 built-in" in changelog
 
 
 def test_skill_guides_state_pack_count_and_match():
     main = (ROOT / "src" / "kaiken" / "data" / "skill" / "SKILL.md").read_text(encoding="utf-8")
     copy = (ROOT / "skills" / "kaiken" / "SKILL.md").read_text(encoding="utf-8")
     assert main == copy
-    assert main.count("61 packs") >= 2
-    assert "all 61 pack names" in main
+    assert main.count("62 packs") >= 2
+    assert "all 62 pack names" in main
     assert "all 46" not in main
 
 
