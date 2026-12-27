@@ -105,14 +105,24 @@ TOOLS: dict[str, ToolInfo] = {
     ),
     "gitleaks": ToolInfo(
         name="gitleaks",
-        purpose="Scan the mounted project in /workspace locally for hardcoded secrets.",
+        purpose=(
+            "Scan the mounted project in /workspace for hardcoded secrets. The example "
+            "scans current files only. Use the extra command to scan git history (past "
+            "commits), which the file scan misses. Secret values stay redacted either way."
+        ),
         example_command=("gitleaks dir /workspace --no-banner --redact --exit-code 0 --verbose"),
+        extra_commands=(
+            "gitleaks git /workspace --no-banner --redact --exit-code 0 --verbose",
+        ),
     ),
     "osv-scanner": ToolInfo(
         name="osv-scanner",
         purpose=(
-            "Scan project lockfiles in /workspace for known dependency advisories using "
-            "the bundled offline database. If the database is missing, the summary says so."
+            "Scan every lockfile found under /workspace for known dependency advisories "
+            "using the bundled offline databases. It reads all ecosystems it finds (npm, "
+            "Go, Maven and more), but only ecosystems with an offline database in the image "
+            "are actually checked; the rest are reported as not checked, never as clean. A "
+            "hit flags a vulnerable version, not a reachable code path."
         ),
         example_command=(
             "osv-scanner scan source -r /workspace --offline-vulnerabilities --offline --format table"
@@ -289,6 +299,53 @@ _OSV_ECOSYSTEMS = {
     "deb",
     "alpine",
 }
+# osv-scanner prints one "Scanned <path> file and found N packages" line per
+# lockfile it reads. We use these to say which lockfiles were actually scanned,
+# so a clean result never claims coverage of an ecosystem we did not check.
+_OSV_SCANNED = re.compile(r"Scanned\s+(\S+)\s+file", re.IGNORECASE)
+# A missing per-ecosystem offline database. osv-scanner errors rather than
+# scanning silently, so these lines are a coverage gap, not a clean result.
+_OSV_DB_GAP = re.compile(r"no (?:offline|local)[^\n]*database", re.IGNORECASE)
+_LOCKFILE_ECOSYSTEM: dict[str, str] = {
+    "requirements.txt": "PyPI",
+    "poetry.lock": "PyPI",
+    "pipfile.lock": "PyPI",
+    "pdm.lock": "PyPI",
+    "pyproject.toml": "PyPI",
+    "package-lock.json": "npm",
+    "yarn.lock": "npm",
+    "pnpm-lock.yaml": "npm",
+    "package.json": "npm",
+    "go.mod": "Go",
+    "go.sum": "Go",
+    "pom.xml": "Maven",
+    "gradle.lockfile": "Maven",
+    "gemfile.lock": "RubyGems",
+    "cargo.lock": "crates.io",
+    "composer.lock": "Packagist",
+    "packages.lock.json": "NuGet",
+    "pubspec.lock": "Pub",
+    "mix.lock": "Hex",
+}
+# Ecosystem tokens we can name inside a missing-database error line.
+_OSV_ECO_DISPLAY: dict[str, str] = {
+    "pypi": "PyPI",
+    "npm": "npm",
+    "go": "Go",
+    "maven": "Maven",
+    "rubygems": "RubyGems",
+    "crates.io": "crates.io",
+    "cargo": "crates.io",
+    "packagist": "Packagist",
+    "composer": "Packagist",
+    "nuget": "NuGet",
+    "pub": "Pub",
+    "hex": "Hex",
+}
+_OSV_REACH = (
+    "reachability is not proven; osv-scanner flags a vulnerable dependency version, "
+    "not whether the vulnerable code path is reached"
+)
 _OPENGREP_RULE = re.compile(r"\b(kaiken-[a-z0-9-]+)\b")
 _OPENGREP_LOC = re.compile(
     r"(?:^|[\s>])((?:/workspace/)?[A-Za-z0-9_./\\-]+\.(?:py|js|jsx|ts|tsx|go|java|rb|php)):(\d+)"
@@ -331,7 +388,7 @@ def _gitleaks_leads(text: str) -> list[dict[str, object]]:
     if current.get("RuleID") or current.get("File"):
         blocks.append(current)
     leads: list[dict[str, object]] = []
-    seen: set[tuple[str, str, int | None]] = set()
+    seen: set[tuple[str, str, int | None, str]] = set()
     for block in blocks:
         rule = block.get("RuleID", "") or "gitleaks"
         file = _relative_container_path(block.get("File", ""))
@@ -340,13 +397,19 @@ def _gitleaks_leads(text: str) -> list[dict[str, object]]:
             line_no = int(block["Line"])
         if not file and line_no is None:
             continue
-        key = (rule, file, line_no)
+        # Commit is present only for git-history scans. Keep a short hash so an
+        # agent can find the leak in history, never the secret value itself.
+        commit = block.get("Commit", "").strip()
+        short_commit = commit[:10] if commit.isalnum() else ""
+        key = (rule, file, line_no, short_commit)
         if key in seen:
             continue
         seen.add(key)
         detail = f"secret candidate rule {rule}"
         if file:
             detail += f" at {file}:{line_no if line_no is not None else '?'}"
+        if short_commit:
+            detail += f" in git history commit {short_commit}"
         detail += "; value hidden"
         leads.append(
             _scanner_lead(
@@ -355,6 +418,7 @@ def _gitleaks_leads(text: str) -> list[dict[str, object]]:
                 rule=rule,
                 file=file,
                 line=line_no,
+                commit=short_commit,
                 detail=detail,
             )
         )
@@ -415,6 +479,7 @@ def _osv_table_leads(text: str) -> list[dict[str, object]]:
             detail += f" ({ecosystem})"
         if summary and summary != package:
             detail += f": {summary}"
+        detail += "; reachability not proven"
         leads.append(
             _scanner_lead(
                 "osv-scanner",
@@ -462,6 +527,7 @@ def _osv_labeled_leads(text: str) -> list[dict[str, object]]:
             detail += f" in {package}"
         if block.get("Summary"):
             detail += f": {block['Summary']}"
+        detail += "; reachability not proven"
         leads.append(
             _scanner_lead(
                 "osv-scanner",
@@ -538,6 +604,58 @@ def _opengrep_leads(text: str) -> list[dict[str, object]]:
     return leads
 
 
+def _osv_scanned_lockfiles(text: str) -> list[str]:
+    """List the lockfiles osv-scanner actually read, each with its ecosystem.
+
+    Used so a clean or partial result names the lockfiles that were scanned and
+    never implies coverage of an ecosystem whose database was not present.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw_line in text.splitlines():
+        match = _OSV_SCANNED.search(_ANSI.sub("", raw_line))
+        if not match:
+            continue
+        path = _relative_container_path(match.group(1))
+        base = path.replace("\\", "/").rsplit("/", 1)[-1]
+        key = base.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        ecosystem = _LOCKFILE_ECOSYSTEM.get(key, "")
+        out.append(f"{base} ({ecosystem})" if ecosystem else base)
+        if len(out) >= 8:
+            break
+    return out
+
+
+def _osv_db_gap_note(text: str) -> str:
+    """Name ecosystems whose offline database was missing, honestly or vaguely."""
+    named: set[str] = set()
+    found = False
+    for raw_line in text.splitlines():
+        line = _ANSI.sub("", raw_line)
+        if not _OSV_DB_GAP.search(line):
+            continue
+        found = True
+        low = line.lower()
+        for token, display in _OSV_ECO_DISPLAY.items():
+            if re.search(r"\b" + re.escape(token) + r"\b", low):
+                named.add(display)
+    if not found:
+        return ""
+    if named:
+        return (
+            "No offline database for "
+            + ", ".join(sorted(named))
+            + "; those lockfiles were not checked, so this is not a clean result for them."
+        )
+    return (
+        "Some lockfiles had no offline database and were not checked, "
+        "so this is not a clean result for them."
+    )
+
+
 def parse_scanner_output(tool: str, output: str) -> dict[str, object]:
     """Turn scanner output into unproven leads with honest clean/offline summaries."""
     if tool not in SCANNER_TOOLS:
@@ -589,22 +707,25 @@ def parse_scanner_output(tool: str, output: str) -> dict[str, object]:
                 continue
             seen.add(key)
             deduped.append(lead)
-        if _OSV_DB_ERROR.search(text):
-            return {
-                "leads": deduped,
-                "status": "offline",
-                "summary": (
-                    f"{LEAD_LABEL}: osv-scanner could not use its vulnerability database "
-                    "(offline or database error); results are incomplete and not clean."
-                ),
-            }
+        scanned = _osv_scanned_lockfiles(text)
+        covered = f" Scanned lockfiles: {', '.join(scanned)}." if scanned else ""
+        gap = _osv_db_gap_note(text)
+        if _OSV_DB_ERROR.search(text) or gap:
+            summary = (
+                f"{LEAD_LABEL}: osv-scanner could not use part of its offline vulnerability "
+                "database (offline or database error); results are incomplete and not clean."
+            )
+            if gap:
+                summary += " " + gap
+            summary += covered
+            return {"leads": deduped, "status": "offline", "summary": summary}
         if deduped:
             return {
                 "leads": deduped,
                 "status": "leads",
                 "summary": (
                     f"{LEAD_LABEL}: {len(deduped)} osv-scanner advisory lead(s) recorded; "
-                    "package advisories still need a reachability check. Leads only, never findings."
+                    f"{_OSV_REACH}.{covered} Leads only, never findings."
                 ),
             }
         if re.search(r"No issues found|Total 0 packages affected|0 known vulnerabilities", text):
@@ -612,8 +733,10 @@ def parse_scanner_output(tool: str, output: str) -> dict[str, object]:
                 "leads": [],
                 "status": "clean",
                 "summary": (
-                    f"{LEAD_LABEL}: osv-scanner reported no known vulnerabilities in the "
-                    "scanned packages. Clean for this scan only, not proof."
+                    f"{LEAD_LABEL}: osv-scanner reported no known vulnerabilities for the "
+                    f"ecosystems whose offline database was present.{covered} Clean for those "
+                    "ecosystems only, not proof, and not a check of ecosystems without an "
+                    "offline database."
                 ),
             }
         return {

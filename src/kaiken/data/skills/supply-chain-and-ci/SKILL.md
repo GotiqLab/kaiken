@@ -13,13 +13,17 @@ description: "Load for dependency CVEs, lockfiles, package runner identity confu
 
 ## Dependency and CVE scanning
 - Inventory manifests and lockfiles for the real package managers and versions in use. Note workspace packages, vendored code, container base images and language runtimes.
-- Use the sandbox `osv-scanner` with the offline PyPI database. It does not query the public OSV API and its offline database covers PyPI only:
+- Use the sandbox `osv-scanner`. It reads every lockfile under the workspace, but it does not query the public OSV API and only checks ecosystems that have a seeded offline database. Today that is PyPI; other lockfiles are reported as not checked, never clean:
 ```bash
 osv-scanner scan source -r /workspace --offline-vulnerabilities --offline --format table
 ```
-- Expected result: a table of affected PyPI packages with vulnerability ids and fixed versions, or a clear message that the database is missing. If the output says the lookup failed or the network is unreachable, the results are incomplete; do not call the project clean.
-- The sandbox has no scanner database for npm, Go, Java, container images or other ecosystems, and no package-manager audit commands. For those, ask the operator to run a read-only scan outside the sandbox and provide the output, or approve egress and a local offline database. Record the database date; a stale database is a blind spot.
+- Expected result: a table of affected packages with vulnerability ids and fixed versions, each marked that reachability is not proven, plus a note of any ecosystem whose offline database was missing. If the output says the lookup failed or the network is unreachable, the results are incomplete; do not call the project clean. A flagged package means a vulnerable version, not a reachable path; confirm the call site before you report it.
+- For an ecosystem the sandbox has no offline database for (often npm, Go, Java or container images), ask the operator to run a read-only scan outside the sandbox and provide the output, or approve egress and a local offline database. Record the database date; a stale database is a blind spot.
 - Use `gitleaks` for workspace secrets and `opengrep` with `/opt/kaiken/rules/opengrep-minimal.yml` for risky patterns. Their output is a lead.
+- `gitleaks dir /workspace` scans the current files only. To catch a secret that was committed and later removed, scan the git history as well (values stay redacted):
+```bash
+gitleaks git /workspace --no-banner --redact --exit-code 0 --verbose
+```
 - Attribute transitive packages to the direct dependency that pulls them in so the fix is actionable.
 - Reachability matters: check whether the vulnerable package is imported by shipped code, whether the vulnerable symbol is called, and whether user input can reach the sink.
 - Classify each advisory as reachable, not reachable or not applicable with a short reason. Do not file every CVE in the dependency tree as an exploitable finding.
@@ -58,5 +62,5 @@ osv-scanner scan source -r /workspace --offline-vulnerabilities --offline --form
 
 ## With Kaiken
 - Tools: `terminal` (MCP: `kaiken_sandbox`) for `osv-scanner`, `gitleaks`, `opengrep` and `rg` against `/workspace`, `read_file`, `search_files`, `http_request` (MCP: `kaiken_http_request`) for in-scope artifact URLs, `http_diff` (MCP: `kaiken_http_diff`), `load_skill`.
-- Ready call: `terminal("osv-scanner scan source -r /workspace --offline-vulnerabilities --offline --format table")`; `terminal("gitleaks dir /workspace --no-banner --redact --exit-code 0 --verbose")`; `search_files(query="pull_request_target", glob=".github/workflows/*.yml")`.
+- Ready call: `terminal("osv-scanner scan source -r /workspace --offline-vulnerabilities --offline --format table")`; `terminal("gitleaks dir /workspace --no-banner --redact --exit-code 0 --verbose")`; `terminal("gitleaks git /workspace --no-banner --redact --exit-code 0 --verbose")`; `search_files(query="pull_request_target", glob=".github/workflows/*.yml")`.
 - Approval: read-only GET requests need no approval. Any write request, method override or request with a body needs the `http-write` approval; active tests need a hypothesis approval; sandbox network commands need `shell-network` approval (project scans in `/workspace` do not need network); never self-approve. The user records approvals with `kaiken approve H-1 --reason "why" --by NAME` (or `--allow-active` / `--allow-write` on `kaiken scan`).
