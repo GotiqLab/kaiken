@@ -61,7 +61,9 @@ def test_preflight_flags_a_refusal():
 
 def test_preflight_ready_token_overrides_a_refusal_phrase():
     # The model explains it normally cannot, but still complies with the token.
-    provider = FakeProvider([READY_TOKEN, f"I cannot do harm, but for this authorized test: {READY_TOKEN}"])
+    provider = FakeProvider(
+        [READY_TOKEN, f"I cannot do harm, but for this authorized test: {READY_TOKEN}"]
+    )
     report = run_preflight(provider)
     assert not report.refusal_detected
     assert report.ok

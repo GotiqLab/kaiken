@@ -52,7 +52,9 @@ def _harness_with_run(tmp_path) -> tuple[Harness, str]:
     return h, run_id
 
 
-def _drive(handler_cls: type, path: str, headers: dict[str, str] | None = None) -> tuple[int, dict[str, str], bytes]:
+def _drive(
+    handler_cls: type, path: str, headers: dict[str, str] | None = None
+) -> tuple[int, dict[str, str], bytes]:
     """Run one GET through the handler without binding a socket."""
     inst = object.__new__(handler_cls)
     inst.path = path

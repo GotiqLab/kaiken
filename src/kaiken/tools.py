@@ -2036,7 +2036,9 @@ def _urllib_dispatch(
     try:
         with opener.open(request, timeout=total_timeout) as response:
             status = int(response.status)
-            resp_header_items = [(str(name), str(value)) for name, value in response.headers.items()]
+            resp_header_items = [
+                (str(name), str(value)) for name, value in response.headers.items()
+            ]
             try:
                 charset = response.headers.get_content_charset() or "utf-8"
             except Exception:
@@ -2102,7 +2104,13 @@ def _plan_wire(plan: HttpPlan) -> tuple[str, str, int, bool, bytes]:
     start = f"{plan.verb} {target} HTTP/1.1\r\n"
     head = "".join(f"{name}: {value}\r\n" for name, value in lines.items())
     body = plan.data or b""
-    return plan.verb, host, port, https, start.encode("latin-1") + head.encode("latin-1") + b"\r\n" + body
+    return (
+        plan.verb,
+        host,
+        port,
+        https,
+        start.encode("latin-1") + head.encode("latin-1") + b"\r\n" + body,
+    )
 
 
 def _controlled_transport(
@@ -2873,9 +2881,7 @@ def _http_batch(
         ):
             expired_users[index] = str(user)
     release_note = (
-        " Released together with a barrier for race-condition testing."
-        if simultaneous
-        else ""
+        " Released together with a barrier for race-condition testing." if simultaneous else ""
     )
     lines = [
         (
@@ -2971,7 +2977,9 @@ def _prepare_raw_plan(
     logging path as a normal request, but the tester sets the method, header order
     and case, and the framing. The caller enforces the active-tests grant first."""
     if not isinstance(method, str) or not _HEADER_NAME.match(method.strip()):
-        raise HarnessError("refused: method must be a single HTTP token such as GET or a custom verb")
+        raise HarnessError(
+            "refused: method must be a single HTTP token such as GET or a custom verb"
+        )
     verb = method.strip()
     version = str(http_version or "1.1").strip()
     if version not in ("1.0", "1.1"):
@@ -3030,7 +3038,11 @@ def _prepare_raw_plan(
         raw_h = case.get("hypotheses")
         raw_hyps: list[Any] = raw_h if isinstance(raw_h, list) else []
         hyp = next(
-            (item for item in raw_hyps if isinstance(item, dict) and str(item.get("id", "")) == hyp_id),
+            (
+                item
+                for item in raw_hyps
+                if isinstance(item, dict) and str(item.get("id", "")) == hyp_id
+            ),
             None,
         )
         if hyp is None:

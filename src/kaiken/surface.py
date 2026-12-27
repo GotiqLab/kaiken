@@ -778,9 +778,13 @@ def parse_openapi_full(text: str, document_url: str) -> tuple[list[dict[str, Any
         return [], 0, ""
     if not body.startswith("{"):
         if _YAML_SPEC.search(body):
-            return [], 0, (
-                "YAML API specs are read from a file with `kaiken import-spec`; "
-                "send OpenAPI or Swagger JSON here."
+            return (
+                [],
+                0,
+                (
+                    "YAML API specs are read from a file with `kaiken import-spec`; "
+                    "send OpenAPI or Swagger JSON here."
+                ),
             )
         return _parse_graphql_sdl_full(body, document_url)
     try:
@@ -942,7 +946,11 @@ def _postman_url_string(raw: Any, variables: dict[str, str]) -> str:
         url = raw
     elif isinstance(raw, dict):
         candidate = raw.get("raw")
-        url = candidate if isinstance(candidate, str) and candidate.strip() else _postman_url_from_parts(raw)
+        url = (
+            candidate
+            if isinstance(candidate, str) and candidate.strip()
+            else _postman_url_from_parts(raw)
+        )
     else:
         return ""
     return _resolve_postman_vars(url.strip(), variables)
@@ -978,9 +986,9 @@ def parse_postman_full(text: str) -> tuple[list[dict[str, Any]], int, str]:
     info = spec.get("info")
     schema = info.get("schema") if isinstance(info, dict) else None
     items = spec.get("item")
-    looks_postman = (
-        isinstance(schema, str) and "schema.getpostman.com" in schema
-    ) or isinstance(items, list)
+    looks_postman = (isinstance(schema, str) and "schema.getpostman.com" in schema) or isinstance(
+        items, list
+    )
     if not looks_postman or not isinstance(items, list):
         return [], 0, "not a Postman collection (no item list found)."
     variables = _postman_variables(spec)

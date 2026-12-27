@@ -183,7 +183,10 @@ def test_anthropic_missing_key_and_v1_base_url(monkeypatch):
 
 
 def _anthropic_reply(text: str = "Done.") -> dict:
-    return {"status": 200, "body": {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"}}
+    return {
+        "status": 200,
+        "body": {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"},
+    }
 
 
 def test_anthropic_reasoning_effort_off_by_default(model_server, monkeypatch):

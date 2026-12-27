@@ -258,9 +258,7 @@ def test_config_login_needs_allow_write_in_build_scan_plan(tmp_path):
 
 
 def test_scan_cli_config_login_without_allow_write_is_usage_error(tmp_path, capsys):
-    path = _write(
-        tmp_path, "scan.json", json.dumps({"targets": [TARGET], "logins": [_alice()]})
-    )
+    path = _write(tmp_path, "scan.json", json.dumps({"targets": [TARGET], "logins": [_alice()]}))
     code = main(["scan", "--config", path, "--authorized-by", "x", "--path", str(tmp_path)])
     assert code == EXIT_USAGE
     assert "--allow-write" in capsys.readouterr().err

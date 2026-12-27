@@ -72,7 +72,9 @@ def test_default_price_matches_dated_and_prefixed_ids(tmp_path):
 
 def test_user_price_file_overrides_builtin_default(tmp_path):
     # The user lists claude-opus-4-5 with their own figures: those must win.
-    _write_prices(tmp_path, {"claude-opus-4-5": {"input_per_million": 1.0, "output_per_million": 2.0}})
+    _write_prices(
+        tmp_path, {"claude-opus-4-5": {"input_per_million": 1.0, "output_per_million": 2.0}}
+    )
     book = PriceBook.load(str(tmp_path))
     price = book.price("claude-opus-4-5")
     assert price is not None and (price.input_per_million, price.output_per_million) == (1.0, 2.0)
@@ -97,9 +99,13 @@ def test_cap_is_enforceable_with_a_default_priced_model(tmp_path):
 def test_plain_usage_costs_exactly_as_before():
     price = Price(10.0, 20.0)
     # OpenAI shape, no cache fields: 10k input + 5k output.
-    assert cost_of_usage({"prompt_tokens": 10_000, "completion_tokens": 5_000}, price) == pytest.approx(0.2)
+    assert cost_of_usage(
+        {"prompt_tokens": 10_000, "completion_tokens": 5_000}, price
+    ) == pytest.approx(0.2)
     # Anthropic shape, no cache fields.
-    assert cost_of_usage({"input_tokens": 10_000, "output_tokens": 5_000}, price) == pytest.approx(0.2)
+    assert cost_of_usage({"input_tokens": 10_000, "output_tokens": 5_000}, price) == pytest.approx(
+        0.2
+    )
 
 
 def test_anthropic_cache_write_and_read_are_priced_off_input_rate():
@@ -111,8 +117,15 @@ def test_anthropic_cache_write_and_read_are_priced_off_input_rate():
         "output_tokens": 0,
     }
     # 1M base + 1M write*1.25 + 1M read*0.1 = 2.35M units at $10/M = $23.5
-    expected = (1_000_000 + 1_000_000 * ANTHROPIC_CACHE_WRITE_MULTIPLIER
-                + 1_000_000 * ANTHROPIC_CACHE_READ_MULTIPLIER) * 10.0 / 1_000_000
+    expected = (
+        (
+            1_000_000
+            + 1_000_000 * ANTHROPIC_CACHE_WRITE_MULTIPLIER
+            + 1_000_000 * ANTHROPIC_CACHE_READ_MULTIPLIER
+        )
+        * 10.0
+        / 1_000_000
+    )
     assert cost_of_usage(usage, price) == pytest.approx(expected)
     assert cost_of_usage(usage, price) == pytest.approx(23.5)
     # A cache read is far cheaper than paying full input for the same tokens.

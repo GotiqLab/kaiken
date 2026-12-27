@@ -111,9 +111,7 @@ TOOLS: dict[str, ToolInfo] = {
             "commits), which the file scan misses. Secret values stay redacted either way."
         ),
         example_command=("gitleaks dir /workspace --no-banner --redact --exit-code 0 --verbose"),
-        extra_commands=(
-            "gitleaks git /workspace --no-banner --redact --exit-code 0 --verbose",
-        ),
+        extra_commands=("gitleaks git /workspace --no-banner --redact --exit-code 0 --verbose",),
     ),
     "osv-scanner": ToolInfo(
         name="osv-scanner",

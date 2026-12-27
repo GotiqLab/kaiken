@@ -108,9 +108,7 @@ def test_clone_repo_success_uses_hardened_argv(tmp_path: Path) -> None:
 def test_clone_repo_bad_url_never_runs_git(tmp_path: Path) -> None:
     captured: list[list[str]] = []
     with pytest.raises(HarnessError):
-        clone.clone_repo(
-            "ext::sh -c id", parent_dir=tmp_path, runner=_fake_ok_runner(captured)
-        )
+        clone.clone_repo("ext::sh -c id", parent_dir=tmp_path, runner=_fake_ok_runner(captured))
     assert captured == []
     # No temporary directory is left behind for a refused URL.
     assert list(tmp_path.iterdir()) == []
@@ -133,7 +131,5 @@ def test_clone_repo_timeout_is_reported(tmp_path: Path) -> None:
         raise subprocess.TimeoutExpired(argv, timeout)
 
     with pytest.raises(subprocess.TimeoutExpired):
-        clone.clone_repo(
-            "https://example.com/r.git", parent_dir=tmp_path, runner=slow_runner
-        )
+        clone.clone_repo("https://example.com/r.git", parent_dir=tmp_path, runner=slow_runner)
     assert list(tmp_path.iterdir()) == []

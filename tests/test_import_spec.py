@@ -241,8 +241,6 @@ def test_cli_import_spec_postman_with_kind(tmp_path, capsys):
     _case(tmp_path, [f"{ORIGIN}/api"])
     path = tmp_path / "c.json"
     path.write_text(json.dumps(POSTMAN), encoding="utf-8")
-    code = cli_main(
-        ["import-spec", str(path), "--kind", "postman", "--path", str(tmp_path)]
-    )
+    code = cli_main(["import-spec", str(path), "--kind", "postman", "--path", str(tmp_path)])
     assert code == 0
     assert "Postman collection" in capsys.readouterr().out

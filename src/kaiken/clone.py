@@ -73,8 +73,7 @@ def validate_clone_url(url: str) -> str:
     if _SCP_LIKE.match(cleaned):
         return cleaned
     raise HarnessError(
-        "refused: the clone URL is not an https, http, git or ssh URL, or a "
-        "user@host:path address."
+        "refused: the clone URL is not an https, http, git or ssh URL, or a user@host:path address."
     )
 
 
@@ -179,7 +178,9 @@ def clone_repo(
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "").strip()
         shutil.rmtree(temp_root, ignore_errors=True)
-        raise HarnessError(f"git clone failed (exit {completed.returncode}). {detail[:400]}".strip())
+        raise HarnessError(
+            f"git clone failed (exit {completed.returncode}). {detail[:400]}".strip()
+        )
     if not dest.is_dir():
         shutil.rmtree(temp_root, ignore_errors=True)
         raise HarnessError("git clone did not produce a checkout directory")

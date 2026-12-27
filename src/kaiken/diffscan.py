@@ -66,11 +66,7 @@ def read_diff_file(path: str) -> str:
 def _unquote_path(raw: str) -> str:
     """Strip git's quoting from a path, handling only the safe common escapes."""
     inner = raw[1:-1]
-    return (
-        inner.replace('\\"', '"')
-        .replace("\\t", "\t")
-        .replace("\\\\", "\\")
-    )
+    return inner.replace('\\"', '"').replace("\\t", "\t").replace("\\\\", "\\")
 
 
 def _parse_path(raw: str, *, strip_prefix: str) -> str | None:

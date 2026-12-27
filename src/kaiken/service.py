@@ -2318,9 +2318,7 @@ class Harness:
         if chosen not in ("auto", "openapi", "swagger", "postman"):
             raise HarnessError("kind must be auto, openapi, swagger or postman")
         head = text.lstrip()[:2000].lower()
-        is_postman = "schema.getpostman.com" in head or (
-            '"item"' in head and '"request"' in head
-        )
+        is_postman = "schema.getpostman.com" in head or ('"item"' in head and '"request"' in head)
         if chosen == "postman" or (chosen == "auto" and is_postman):
             fmt = "postman"
             discovered, dropped, reason = surface.parse_postman_full(text)

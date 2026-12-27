@@ -118,7 +118,9 @@ def _next_id(notes: list[dict[str, Any]]) -> str:
     return f"M-{highest + 1}"
 
 
-def remember(store: Store, case: dict[str, Any], note: str, *, kind: str = "note") -> dict[str, Any]:
+def remember(
+    store: Store, case: dict[str, Any], note: str, *, kind: str = "note"
+) -> dict[str, Any]:
     """Save one note for the case's current target. Returns the stored note.
 
     The note is masked with the same secret masker the run log uses, flattened

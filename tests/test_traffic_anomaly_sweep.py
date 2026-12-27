@@ -24,7 +24,7 @@ DIR_LISTING_BODY = (
     "<body><h1>Index of /ftp</h1><a href='x'>x</a></body></html>"
 )
 STACK_TRACE_BODY = (
-    'Traceback (most recent call last):\n'
+    "Traceback (most recent call last):\n"
     '  File "/app/views.py", line 42, in handler\n'
     '    raise ValueError("boom")\n'
     "ValueError: boom"
@@ -91,9 +91,7 @@ def test_cross_identity_200_vs_403_same_path_is_flagged():
         _entry("REQ-10", path="/admin", status=403, headers={"X-Admin": "false"}),
     ]
     items = _traffic_anomalies(_empty_case(), traffic)
-    assert items == [
-        "REQ-9 vs REQ-10 (same path /admin returns 200 then 403 across identities)"
-    ]
+    assert items == ["REQ-9 vs REQ-10 (same path /admin returns 200 then 403 across identities)"]
 
 
 def test_server_error_with_stack_trace_is_flagged():
@@ -145,9 +143,7 @@ def test_out_of_scope_response_is_not_flagged():
 
 
 def test_sweep_caps_the_number_of_reported_anomalies():
-    traffic = [
-        _entry(f"REQ-{n}", path=f"/dir{n}", body=DIR_LISTING_BODY) for n in range(40)
-    ]
+    traffic = [_entry(f"REQ-{n}", path=f"/dir{n}", body=DIR_LISTING_BODY) for n in range(40)]
     items = _traffic_anomalies(_empty_case(), traffic)
     assert len(items) <= 12
 
@@ -166,9 +162,7 @@ def _harness(tmp_path: Path) -> Harness:
 
 
 def test_anomaly_line_has_the_specific_wording():
-    line = _report_and_work_line(
-        [_entry("REQ-25", path="/ftp", body=DIR_LISTING_BODY)]
-    )
+    line = _report_and_work_line([_entry("REQ-25", path="/ftp", body=DIR_LISTING_BODY)])
     assert line.startswith("Unaddressed anomalies in recorded traffic: REQ-25 (directory listing)")
     assert "Turn each into a lead and prove or rule it out" in line
     assert "or state why it is not a finding, before you finish." in line

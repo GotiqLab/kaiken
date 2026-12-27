@@ -552,9 +552,7 @@ def line_in_ranges(line: Any, ranges: list[tuple[int, int]]) -> bool:
     return any(start <= line <= end for start, end in ranges)
 
 
-def review_diff_source(
-    root: Path, changed: dict[str, list[tuple[int, int]]]
-) -> dict[str, Any]:
+def review_diff_source(root: Path, changed: dict[str, list[tuple[int, int]]]) -> dict[str, Any]:
     """Review only the changed files of a diff, keeping hits on changed lines.
 
     Each file path from the diff is scanned with the same source reviewer the
@@ -619,9 +617,11 @@ def review_diff_source(
 def format_diff_review(result: dict[str, Any], *, max_lines: int = 120) -> str:
     """Bounded plain-text output for a diff review. Route lines and leads only."""
     raw_files = result.get("files")
-    files: list[Any] = [item for item in raw_files if isinstance(item, dict)] if isinstance(
-        raw_files, list
-    ) else []
+    files: list[Any] = (
+        [item for item in raw_files if isinstance(item, dict)]
+        if isinstance(raw_files, list)
+        else []
+    )
     routes = [item for item in result.get("routes", []) if isinstance(item, dict)]
     leads = [item for item in result.get("leads", []) if isinstance(item, dict)]
     skipped = [item for item in result.get("skipped", []) if isinstance(item, dict)]

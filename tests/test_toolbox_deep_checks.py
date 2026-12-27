@@ -20,6 +20,7 @@ def _parse(tool: str, output: str) -> dict[str, Any]:
     result: dict[str, Any] = toolbox.parse_scanner_output(tool, output)
     return result
 
+
 # ---- gitleaks git-history secret scan (E41) --------------------------------
 
 # One finding block as `gitleaks git --verbose` prints it: it adds Commit,
