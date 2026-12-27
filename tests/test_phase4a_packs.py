@@ -71,9 +71,37 @@ def test_dockerfile_installs_and_wires_every_tool():
     assert toolbox.OPENGREP_RULES_PATH in dockerfile
     assert "printf" in dockerfile
     assert "USER pentester" in dockerfile
-    assert 'LABEL co.gotiq.sandbox.version="6"' in dockerfile
+    assert 'LABEL co.gotiq.sandbox.version="7"' in dockerfile
     assert "nuclei-templates/archive/refs/tags" in dockerfile
     assert "nuclei -tl -silent -duc" in dockerfile
+
+
+def test_dockerfile_installs_offensive_and_mobile_tooling():
+    dockerfile = _dockerfile()
+    for package in (
+        "bloodhound-ce-python",
+        "bloodhound.py",
+        "sharphound",
+        "certipy-ad",
+        "impacket-scripts",
+        "netexec",
+        "rubeus",
+        "metasploit-framework",
+        "hashcat",
+        "john",
+        "apktool",
+        "jadx",
+        "ghidra",
+        "binwalk",
+        "binwalk3",
+        "radare2",
+        "rizin",
+    ):
+        assert re.search(rf"\b{re.escape(package)}\b", dockerfile), package
+    for binary in ("mobsf", "frida", "frida-ps", "frida-trace", "objection"):
+        assert f"/usr/local/bin/{binary}" in dockerfile, binary
+    assert "mobsf==4.7.1" in dockerfile
+    assert "objection==1.12.5" in dockerfile
 
 
 def test_example_commands_are_templated_and_stay_in_scope():
@@ -328,7 +356,7 @@ def test_dockerfile_fixes_nmap_and_ships_small_nuclei_set():
     dockerfile = _dockerfile()
     assert "setcap -r /usr/lib/nmap/nmap" in dockerfile
     assert 'exec /usr/lib/nmap/nmap "$@"' in dockerfile
-    assert 'LABEL co.gotiq.sandbox.version="6"' in dockerfile
+    assert 'LABEL co.gotiq.sandbox.version="7"' in dockerfile
     assert toolbox.NUCLEI_TEMPLATES_PATH in dockerfile
     assert "http-missing-security-headers.yaml" in dockerfile
     for name in TOOL_NAMES:

@@ -410,8 +410,8 @@ def test_refusals_say_that_ordinary_reads_need_no_approval(tmp_path, http_server
     assert "HTTP 200" in answer
 
 
-def test_sandbox_image_version_is_six_and_note_is_general():
-    assert sb.IMAGE_VERSION == "6"
+def test_sandbox_image_version_is_seven_and_note_is_general():
+    assert sb.IMAGE_VERSION == "7"
     assert "kaiken sandbox build" in sb.OUTDATED_NOTE
     assert "tools" in sb.OUTDATED_NOTE or "image" in sb.OUTDATED_NOTE
 

@@ -53,7 +53,7 @@ Every test is one **case** in your project. It moves through eight stages, and e
 | **Retro** | One lesson is written, then the case closes |
 
 - **58 MCP tools** for your agent: scoped requests, crawling, API maps, code-decided checks, retests and reports.
-- **56 skill packs** the agent loads when it needs them, from access control and injection to LLM and AI apps, MCP servers and cloud. `kaiken skills list` shows them.
+- **61 skill packs** the agent loads when it needs them, from access control and injection to LLM and AI apps, MCP servers, cloud, Active Directory, mobile apps and firmware reversing. `kaiken skills list` shows them.
 - **33 gate checks** you can read in [`gates.py`](src/kaiken/gates.py).
 - **Reports** in Markdown, HTML, JSON, CSV, SARIF and PDF (PDF needs the `pdf` extra), each with an executive summary.
 

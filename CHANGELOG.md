@@ -20,6 +20,14 @@ own alpha track.
   - Dollar cost shows without a price file, from a built-in table the user's price
     file still overrides, and Anthropic prompt caching marks the static prefix so
     later turns read it at the cheaper cache-read rate.
+  - Five offensive and reversing skill packs for authorized work: `active-directory-attack-paths`,
+    `exploit-frameworks`, `password-cracking`, `mobile-app-analysis` and
+    `binary-and-firmware-reversing`. The library now has 61 built-in skill packs.
+    Sandbox image version 7 adds BloodHound collectors, Impacket, NetExec, Certipy,
+    Rubeus, Metasploit Framework, Hashcat, John, apktool, jadx, Ghidra, Binwalk,
+    radare2, rizin, MobSF, Frida and objection. Dynamic device work, the BloodHound
+    CE server and FACT stay operator-hosted. Scope, approval and proof gates are
+    unchanged.
   - `kaiken preflight` checks the key and model answer, and that the model does not
     refuse plainly authorized security work.
   - `kaiken scan --config FILE` reads target, scope, mode and logins from one JSON,

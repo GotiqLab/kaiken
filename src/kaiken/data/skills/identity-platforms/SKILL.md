@@ -11,8 +11,8 @@ description: "Load for Active Directory, Auth0, Firebase or Supabase identity, t
 - Only use test accounts you own or identities the engagement provides. Do not lock out accounts, spray production users or change tenant settings.
 
 ## Tool limits you must plan around
-- Kaiken scope accepts `http(s)` URLs only. The sandbox image has no Active Directory, LDAP, Kerberos or SMB client tooling and its network is off until the operator records the `shell-network` approval.
-- Active Directory checks such as Kerberoasting, AS-REP roasting, delegation, AD CS and NTLM relay need operator-provided tooling and output outside Kaiken, or an isolated lab approved separately. Do not claim you ran them from the sandbox.
+- Kaiken scope accepts `http(s)` URLs only. The sandbox image ships Active Directory clients and collectors, and its network is off until the operator records the `shell-network` approval. Load `active-directory-attack-paths` for the AD methodology and approval limits.
+- The BloodHound CE graph server, Windows-only collectors and relay or coercion lab work stay outside the sandbox unless the operator provides infrastructure and a separate approval. Do not claim you ran them from the sandbox.
 - Auth0, Firebase and Supabase checks are mostly HTTP and work through `http_request`; Supabase Realtime subscriptions use `websocket`. Use `python_exec` for local JWT claim decoding and `read_file`/`search_files` on downloaded configuration or source in the workspace.
 
 ## Active Directory

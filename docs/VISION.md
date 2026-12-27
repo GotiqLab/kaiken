@@ -76,7 +76,7 @@ These are the main features of v0.8.0, and they are tested.
   listener.
 - Coverage artifact (`coverage.json`), `kaiken export --format coverage`,
   `kaiken surface` (with `--skip`), compact `surface_sweep` /
-  `kaiken_surface_sweep` batch triage, 56 built-in skill packs including
+  `kaiken_surface_sweep` batch triage, 61 built-in skill packs including
   `expert-methodology`, recon, GraphQL and WebSockets, OAuth and SAML, cache and
   host headers, SSTI and deserialization, cloud providers, Kubernetes, identity
   platforms, request smuggling, session/MFA takeover, LLM and agentic apps,
@@ -86,7 +86,9 @@ These are the main features of v0.8.0, and they are tested.
   framework deep dives and source review, observability stacks, desktop apps,
   argument and parser edge cases, query-language injection, browser security,
   source audit, exploit chaining, fix verification, supply chain and CI,
-  planner/executor discipline and scan strategies.
+  planner/executor discipline, scan strategies, Active Directory attack paths,
+  exploit frameworks, offline password cracking, mobile app analysis and binary
+  and firmware reversing.
 - Host-agent HTTP parity: MCP `kaiken_http_request`, `kaiken_http_replay`,
   `kaiken_http_history` and `kaiken_http_diff` run through the same scope, budget,
   approval, logging and surface rules; `kaiken_surface_import` and

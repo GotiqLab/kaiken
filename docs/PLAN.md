@@ -3,7 +3,7 @@
 Status: v0.8.0 alpha, released 2026-12-26. The harness core, an 8-stage
 playbook with 33 gate checks, CLI, MCP bridge, host
 installers, own agent loop, autonomous scan with tool-first and chaining
-approaches, Docker sandbox, optional browser, 56 built-in skill packs, read-only
+approaches, Docker sandbox, optional browser, 61 built-in skill packs, read-only
 subagents, one-command setup, an offline
 doctor check, run metrics, context compaction, resume, request pacing, a local
 vulnerable range, evaluation harness, the API surface coverage ledger, compact
@@ -234,7 +234,7 @@ This version closes the gaps from the production-readiness list (issue #8).
 - **Benchmark table from raw runs**, a Next.js and Supabase style lab, and a release
   workflow with checksums, an SBOM and attestations.
 - **Counts:** 54 MCP tools, 50 own-loop tools plus 3 subagent tools and 2 helper
-  control tools (55 total), 33 gates, 56 skill packs, 2372 tests.
+  control tools (55 total), 33 gates, 61 skill packs, 2372 tests.
 - **Still open:** a fresh benchmark with several runs per target, the PyPI publisher, and
   scope checks by path or method inside the sandbox.
 

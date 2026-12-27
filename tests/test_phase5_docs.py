@@ -436,7 +436,7 @@ def test_dockerfile_pins_one_base_image_by_digest_and_matches_label():
     froms = [line for line in text.splitlines() if line.startswith("FROM ")]
     assert len(froms) == 1
     assert re.search(r"FROM \S+@sha256:[0-9a-f]{64}$", froms[0])
-    assert 'LABEL co.gotiq.sandbox.version="6"' in text
+    assert 'LABEL co.gotiq.sandbox.version="7"' in text
 
 
 def test_sandbox_image_workflow_builds_weekly_runs_ten_examples_and_never_publishes():
@@ -558,7 +558,7 @@ def test_docs_keep_exit_codes_quick_start_and_stale_claims_honest():
         for old in ("claude-sonnet-4-5", "z-ai/glm-5.3", "llama3.2"):
             assert old not in text, (name, old)
     stages = (ROOT / "docs/STAGES.md").read_text(encoding="utf-8")
-    assert "56 built-in security packs" in stages
+    assert "61 built-in security packs" in stages
     assert "46 built-in" not in stages and "all 46 packs" not in stages
     releasing = (ROOT / "docs/RELEASING.md").read_text(encoding="utf-8")
     tag = f"v{kaiken.__version__}"
@@ -586,7 +586,7 @@ def test_docs_keep_exit_codes_quick_start_and_stale_claims_honest():
         assert "sqlmap" in pack_text
     assert "not how deep the coverage is" in coverage
     plan = (ROOT / "docs/PLAN.md").read_text(encoding="utf-8")
-    assert "33 gates, 56 skill packs" in plan
+    assert "33 gates, 61 skill packs" in plan
     assert "54 MCP tools, 50 own-loop tools" in plan
 
 

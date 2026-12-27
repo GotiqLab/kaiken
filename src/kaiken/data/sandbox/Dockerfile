@@ -3,7 +3,7 @@
 FROM kalilinux/kali-rolling@sha256:cfd1eff8ffa42665ba7f0d3aa34669f9d9e76cecddc8b01ab0c1117c8f6c6a30
 
 # Raise this together with IMAGE_VERSION in sandbox.py when users must rebuild.
-LABEL co.gotiq.sandbox.version="6"
+LABEL co.gotiq.sandbox.version="7"
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -18,6 +18,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dnsutils netcat-openbsd iproute2 iputils-ping whois \
     nmap sqlmap ffuf nuclei subfinder naabu whatweb wafw00f \
     httpx-toolkit katana gitleaks tar \
+    bloodhound-ce-python bloodhound.py sharphound certipy-ad \
+    impacket-scripts netexec rubeus metasploit-framework hashcat john \
+    apktool jadx ghidra binwalk binwalk3 radare2 rizin \
     && rm -rf /var/lib/apt/lists/*
 
 # Kali ships ProjectDiscovery httpx as httpx-toolkit. Expose the usual name.
@@ -74,6 +77,21 @@ COPY opengrep.yml /opt/kaiken/rules/opengrep-minimal.yml
 RUN test "$(wc -l < /opt/kaiken/wordlists/common.txt)" -ge 2000 \
     && test -s /opt/kaiken/rules/opengrep-minimal.yml \
     && chmod 0644 /opt/kaiken/wordlists/common.txt /opt/kaiken/rules/opengrep-minimal.yml
+
+# Mobile tooling: MobSF and the Frida/objection clients. Static CLIs work on
+# workspace files; dynamic device work and MobSF server mode need operator lab setup.
+RUN python3 -m venv /opt/kaiken/mobile-venv \
+    && /opt/kaiken/mobile-venv/bin/pip install --no-cache-dir \
+        mobsf==4.7.1 objection==1.12.5 \
+    && ln -sf /opt/kaiken/mobile-venv/bin/mobsf /usr/local/bin/mobsf \
+    && ln -sf /opt/kaiken/mobile-venv/bin/frida /usr/local/bin/frida \
+    && ln -sf /opt/kaiken/mobile-venv/bin/frida-ps /usr/local/bin/frida-ps \
+    && ln -sf /opt/kaiken/mobile-venv/bin/frida-trace /usr/local/bin/frida-trace \
+    && ln -sf /opt/kaiken/mobile-venv/bin/objection /usr/local/bin/objection \
+    && chmod -R a+rX /opt/kaiken/mobile-venv \
+    && test -x /usr/local/bin/mobsf \
+    && test -x /usr/local/bin/frida \
+    && test -x /usr/local/bin/objection
 
 RUN useradd -m -s /bin/bash pentester \
     && mkdir -p /opt/kaiken/nuclei-templates \

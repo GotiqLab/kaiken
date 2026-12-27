@@ -45,7 +45,7 @@ DEFAULT_IMAGE = "kaiken-sandbox:latest"
 # Most repos have only a handful of secret files; cap the mask mounts so an odd
 # tree cannot build an unbounded docker command.
 SECRET_MASK_LIMIT = 500
-IMAGE_VERSION = "6"  # must match the label in data/sandbox/Dockerfile
+IMAGE_VERSION = "7"  # must match the label in data/sandbox/Dockerfile
 OUTDATED_NOTE = (
     "The image was built by an older Kaiken and lacks current sandbox tools and offline data. "
     "Run `kaiken sandbox build` to rebuild it, because sandbox commands cannot download them."

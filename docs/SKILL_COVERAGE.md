@@ -1,8 +1,8 @@
 # Skill coverage map
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
-Kaiken has 56 built-in skill packs. During the methodology review we read the public Strix skills, the Shannon prompt set and the
+Kaiken has 61 built-in skill packs. During the methodology review we read the public Strix skills, the Shannon prompt set and the
 PentestGPT Supervisor/Executor design in the local evaluation checkouts. This
 file maps those source topics to the Kaiken pack that carries the method. The
 `fix-verification` pack is adapted from Strix. See
@@ -151,26 +151,36 @@ The Strix `README.md` is an index and maps to no single pack.
 | `observability-stacks` | Grafana, Prometheus, Alertmanager and monitoring dashboards | Grafana, Prometheus and Alertmanager docs |
 | `desktop-apps` | Electron and Tauri bridges, IPC, navigation, custom protocols and updates | Electron security checklist; Tauri security docs; OWASP Desktop App Security Cheat Sheet |
 
+## Offensive and reversing packs
+
+| Kaiken pack | Focus | Primary sources |
+|---|---|---|
+| `active-directory-attack-paths` | BloodHound collection, Impacket, NetExec, Certipy and Rubeus checks with narrow reads, control evidence and AD CS, delegation and relay limits | BloodHound docs; Impacket; NetExec wiki; Certipy; Rubeus |
+| `exploit-frameworks` | Metasploit validation with explicit approval, least-invasive modules, session cleanup and control checks | Metasploit docs; Metasploit Unleashed |
+| `password-cracking` | Bounded offline Hashcat and John runs, mode selection, test-account proof and secret handling | Hashcat wiki; John the Ripper docs |
+| `mobile-app-analysis` | Android and iOS static review with MobSF, jadx, apktool and Ghidra; Frida and objection only on operator-hosted test devices | MobSF docs; jadx; Apktool; Frida docs; OWASP MASTG |
+| `binary-and-firmware-reversing` | Binwalk extraction, Ghidra and rizin/radare2 analysis, operator-hosted FACT and hardware limits | Binwalk; Ghidra; rizin; radare2; FACT docs |
+
 ## Complete pack index
 
-`access-control-idor`, `ai-agent-security`, `api-security`,
-`api-surface-testing`, `argument-and-parser-edge-cases`,
-`authentication-jwt`, `browser-security`, `business-logic-race`,
-`cache-host-header-redirect`, `clickjacking`, `cloud-and-secrets`,
-`cloud-providers`, `command-injection-rce`, `cors`,
+`access-control-idor`, `active-directory-attack-paths`, `ai-agent-security`,
+`api-security`, `api-surface-testing`, `argument-and-parser-edge-cases`,
+`authentication-jwt`, `binary-and-firmware-reversing`, `browser-security`,
+`business-logic-race`, `cache-host-header-redirect`, `clickjacking`,
+`cloud-and-secrets`, `cloud-providers`, `command-injection-rce`, `cors`,
 `counterevidence-and-severity`, `csrf`, `desktop-apps`, `expert-methodology`,
-`exploit-chaining`, `file-upload-path-traversal`, `fix-verification`,
-`framework-deep-dives`, `graphql-and-websockets`, `grpc`, `header-injection`,
-`http-request-smuggling`, `identity-platforms`, `information-disclosure`,
-`kubernetes-and-containers`, `ldap-and-xpath`, `llm-and-ai-apps`,
-`mass-assignment`, `mcp-servers`, `nosql-injection`, `oauth-sso-saml`,
-`observability-stacks`, `passkeys`, `php-and-aspnet`,
-`planner-executor-discipline`, `prototype-pollution`,
-`query-language-injection`, `recon-and-attack-surface`, `recon-tooling`,
-`resource-exhaustion`, `saml`, `scan-strategies`, `session-mfa-ato`,
-`source-audit-playbook`, `sql-injection`, `ssti-and-deserialization`, `ssrf`,
-`subdomain-takeover`, `supply-chain-and-ci`, `tooling-code-and-browser`,
-`xss`, `xxe`.
+`exploit-chaining`, `exploit-frameworks`, `file-upload-path-traversal`,
+`fix-verification`, `framework-deep-dives`, `graphql-and-websockets`, `grpc`,
+`header-injection`, `http-request-smuggling`, `identity-platforms`,
+`information-disclosure`, `kubernetes-and-containers`, `ldap-and-xpath`,
+`llm-and-ai-apps`, `mass-assignment`, `mcp-servers`, `mobile-app-analysis`,
+`nosql-injection`, `oauth-sso-saml`, `observability-stacks`, `passkeys`,
+`password-cracking`, `php-and-aspnet`, `planner-executor-discipline`,
+`prototype-pollution`, `query-language-injection`, `recon-and-attack-surface`,
+`recon-tooling`, `resource-exhaustion`, `saml`, `scan-strategies`,
+`session-mfa-ato`, `source-audit-playbook`, `sql-injection`,
+`ssti-and-deserialization`, `ssrf`, `subdomain-takeover`, `supply-chain-and-ci`,
+`tooling-code-and-browser`, `xss`, `xxe`.
 
 ## Maintenance
 

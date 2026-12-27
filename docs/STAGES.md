@@ -518,7 +518,7 @@ The own loop calls the same operations as tools. These differences matter:
   same-origin read-only API-like requests join the surface ledger as untested
   without spending the HTTP budget. The element list puts inputs, buttons,
   selects and textareas first and states how many elements were left out.
-- `load_skill` loads one of the 56 built-in security packs. `kaiken skills list`
+- `load_skill` loads one of the 61 built-in security packs. `kaiken skills list`
   shows them and `kaiken skills show NAME` prints one for host agents that do not
   have the own-loop tool.
 - `spawn_agent`, `wait_agent` and `list_agents` run read-only helpers, and
@@ -559,7 +559,7 @@ Over MCP the same toolbox is available through grouped tools:
   shell network policy, and the container is removed at shutdown or case switch.
   Docker is required; the command never runs on the host instead.
 - `kaiken_skill` is read-only: with no name it returns the "Which tool, when"
-  guide and all 56 packs; with a name it returns that pack text.
+  guide and all 61 packs; with a name it returns that pack text.
 - `kaiken_record_finding` records a lead, evidence, proof and report fields in
   one call with the same fields and gates as `record_finding`. Passing an
   existing `hypothesis_id` together with lead fields updates that finding

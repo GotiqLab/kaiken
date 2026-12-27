@@ -546,7 +546,11 @@ image name; a missing custom image is not built automatically.
 passed. The image runs as the non-root `pentester` user and includes ten toolbox
 commands (`nmap`, `sqlmap`, `ffuf`, `nuclei`, `httpx`, `katana`, `gitleaks`,
 `osv-scanner`, `opengrep` and `jq`) plus `subfinder`, `naabu`, `whatweb`,
-`wafw00f`, `curl`, `git`, `ripgrep` and Python 3.
+`wafw00f`, `curl`, `git`, `ripgrep` and Python 3. Image version 7 adds
+authorized offensive and mobile tooling: BloodHound collectors, Impacket,
+NetExec, Certipy, Rubeus, Metasploit Framework, Hashcat, John, apktool, jadx,
+Ghidra, Binwalk, radare2, rizin, MobSF, Frida and objection. Dynamic device
+work, the BloodHound CE server and FACT stay operator-hosted.
 
 Commands run with `docker exec -i <container> timeout -s KILL <seconds> sh -c
 <script>`. The script keeps a per-session working directory file
@@ -582,20 +586,21 @@ Each pack is `data/skills/<slug>/SKILL.md` with YAML-style frontmatter (`name`,
 validates names against `^[a-z0-9][a-z0-9-]{0,63}$`, and returns the raw markdown
 through `load_skill`. `skill_index()` is included in the first message of the
 root loop, and scan and loop prompts tell the model to load only the matching
-packs, not all of them. 56 packs ship in the wheel:
-access-control-idor, ai-agent-security, api-security, api-surface-testing,
-argument-and-parser-edge-cases, authentication-jwt, browser-security,
-business-logic-race, cache-host-header-redirect, clickjacking,
-cloud-and-secrets, cloud-providers, command-injection-rce, cors,
-counterevidence-and-severity, csrf, desktop-apps, expert-methodology,
-exploit-chaining, file-upload-path-traversal, fix-verification,
-framework-deep-dives, graphql-and-websockets, grpc, header-injection,
-http-request-smuggling, identity-platforms, information-disclosure,
-kubernetes-and-containers, ldap-and-xpath, llm-and-ai-apps, mass-assignment,
-mcp-servers, nosql-injection, oauth-sso-saml, observability-stacks, passkeys,
-php-and-aspnet, planner-executor-discipline, prototype-pollution,
-query-language-injection, recon-and-attack-surface, recon-tooling,
-resource-exhaustion, saml, scan-strategies, session-mfa-ato,
+packs, not all of them. 61 packs ship in the wheel:
+access-control-idor, active-directory-attack-paths, ai-agent-security,
+api-security, api-surface-testing, argument-and-parser-edge-cases,
+authentication-jwt, binary-and-firmware-reversing, browser-security,
+business-logic-race, cache-host-header-redirect, clickjacking, cloud-and-secrets,
+cloud-providers, command-injection-rce, cors, counterevidence-and-severity,
+csrf, desktop-apps, expert-methodology, exploit-chaining, exploit-frameworks,
+file-upload-path-traversal, fix-verification, framework-deep-dives,
+graphql-and-websockets, grpc, header-injection, http-request-smuggling,
+identity-platforms, information-disclosure, kubernetes-and-containers,
+ldap-and-xpath, llm-and-ai-apps, mass-assignment, mcp-servers,
+mobile-app-analysis, nosql-injection, oauth-sso-saml, observability-stacks,
+passkeys, password-cracking, php-and-aspnet, planner-executor-discipline,
+prototype-pollution, query-language-injection, recon-and-attack-surface,
+recon-tooling, resource-exhaustion, saml, scan-strategies, session-mfa-ato,
 source-audit-playbook, sql-injection, ssti-and-deserialization, ssrf,
 subdomain-takeover, supply-chain-and-ci, tooling-code-and-browser, xss, xxe.
 The library covers the methods reviewed in Strix, Shannon and PentestGPT:
@@ -605,8 +610,10 @@ source audit, exploit chaining, fix verification, supply chain and CI,
 planner/executor discipline, scan strategies, tooling references and topic
 packs for clickjacking, passkeys, resource exhaustion, CORS, SAML, gRPC,
 LDAP and XPath, header injection, PHP and ASP.NET, argument and parser edge
-cases and query-language injection. The `fix-verification` pack is adapted from
-Strix, as listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Host
+cases, query-language injection, Active Directory attack paths, exploit
+frameworks, offline password cracking, mobile app analysis and binary and
+firmware reversing. The `fix-verification` pack is adapted from Strix, as listed
+in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Host
 agents that cannot call `load_skill` can read a pack with
 `kaiken skills show NAME`.
 
@@ -1194,7 +1201,7 @@ container is removed at shutdown or case switch. Docker being missing returns
 the existing sandbox error and the command never runs on the host.
 `kaiken_record_finding` wraps `Harness.record_finding`. `kaiken_skill` is
 read-only: an empty name returns the "Which tool, when" guide and the index of
-all 56 packs, and a name returns that pack text. `kaiken_prove` and `kaiken_set`
+all 61 packs, and a name returns that pack text. `kaiken_prove` and `kaiken_set`
 accept plain text list fields where the service supports them. The server
 lifespan and `kaiken mcp`'s try/finally call the cleanup hook, which closes the
 browser, removes the sandbox container, closes WebSocket sessions and stops the

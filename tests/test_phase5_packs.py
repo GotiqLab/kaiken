@@ -22,11 +22,13 @@ DOCKERFILE = ROOT / "src" / "kaiken" / "data" / "sandbox" / "Dockerfile"
 
 EXPECTED_PACKS = {
     "access-control-idor",
+    "active-directory-attack-paths",
     "ai-agent-security",
     "api-security",
     "api-surface-testing",
     "argument-and-parser-edge-cases",
     "authentication-jwt",
+    "binary-and-firmware-reversing",
     "browser-security",
     "business-logic-race",
     "cache-host-header-redirect",
@@ -40,6 +42,7 @@ EXPECTED_PACKS = {
     "desktop-apps",
     "expert-methodology",
     "exploit-chaining",
+    "exploit-frameworks",
     "file-upload-path-traversal",
     "fix-verification",
     "framework-deep-dives",
@@ -54,10 +57,12 @@ EXPECTED_PACKS = {
     "llm-and-ai-apps",
     "mass-assignment",
     "mcp-servers",
+    "mobile-app-analysis",
     "nosql-injection",
     "oauth-sso-saml",
     "observability-stacks",
     "passkeys",
+    "password-cracking",
     "php-and-aspnet",
     "planner-executor-discipline",
     "prototype-pollution",
@@ -161,6 +166,23 @@ PACKAGE_COMMANDS = {
     "katana": ["katana"],
     "gitleaks": ["gitleaks"],
     "tar": ["tar"],
+    "bloodhound-ce-python": ["bloodhound-ce-python"],
+    "bloodhound.py": ["bloodhound-python"],
+    "sharphound": ["sharphound"],
+    "certipy-ad": ["certipy-ad"],
+    "impacket-scripts": ["impacket-secretsdump", "impacket-ntlmrelayx"],
+    "netexec": ["netexec", "nxc", "nxcdb"],
+    "rubeus": ["rubeus"],
+    "metasploit-framework": ["msfconsole", "msfvenom", "msfrpcd"],
+    "hashcat": ["hashcat"],
+    "john": ["john"],
+    "apktool": ["apktool"],
+    "jadx": ["jadx"],
+    "ghidra": ["ghidra"],
+    "binwalk": ["binwalk"],
+    "binwalk3": ["binwalk3"],
+    "radare2": ["radare2", "r2", "rabin2"],
+    "rizin": ["rizin", "rz-bin"],
 }
 
 OS_UTILITIES = {
@@ -252,7 +274,6 @@ ABSENT_TOOLS = {
     "wfuzz",
     "nikto",
     "jwt_tool",
-    "hashcat",
     "hydra",
     "openssl",
     "ssh",
@@ -318,7 +339,7 @@ def test_pack_count_and_names():
     names = [item.name for item in list_skills()]
     assert names == sorted(names)
     assert set(names) == EXPECTED_PACKS
-    assert len(names) == 56
+    assert len(names) == 61
     assert not (set(names) & REMOVED_PACKS)
 
 
@@ -565,6 +586,92 @@ def test_new_topic_packs():
         _sources_urls(text, name)
 
 
+OFFENSIVE_AND_REVERSING_PACKS = {
+    "active-directory-attack-paths": [
+        "bloodhound",
+        "impacket",
+        "netexec",
+        "certipy",
+        "rubeus",
+        "kerberos",
+        "delegation",
+        "ad cs",
+        "dcsync",
+        "ntlmrelayx",
+    ],
+    "exploit-frameworks": [
+        "metasploit",
+        "msfconsole",
+        "msfvenom",
+        "msfrpcd",
+        "resource script",
+        "session",
+        "cleanup",
+        "control",
+    ],
+    "password-cracking": [
+        "hashcat",
+        "john",
+        "wordlist",
+        "potfile",
+        "gpu",
+        "test account",
+        "mode",
+    ],
+    "mobile-app-analysis": [
+        "android",
+        "ios",
+        "apk",
+        "ipa",
+        "mobsf",
+        "jadx",
+        "apktool",
+        "frida",
+        "objection",
+        "no android emulator",
+        "operator-hosted",
+    ],
+    "binary-and-firmware-reversing": [
+        "firmware",
+        "binwalk",
+        "ghidra",
+        "rizin",
+        "radare2",
+        "fact",
+        "operator-hosted",
+        "no hardware",
+    ],
+}
+
+
+def test_offensive_and_reversing_packs_cover_scope_limits_and_proof():
+    installed = {item.name for item in list_skills()}
+    for name, topics in OFFENSIVE_AND_REVERSING_PACKS.items():
+        assert name in installed
+        text = skill_text(name)
+        assert text.startswith(f"---\nname: {name}\n")
+        assert "\u2014" not in text
+        lowered = text.lower()
+        for heading in (
+            "## When to use",
+            "## Test steps",
+            "## Proof rule",
+            "## False positive check",
+            "## Limitations",
+            "## With Kaiken",
+            "## Sources",
+        ):
+            assert heading in text, (name, heading)
+        assert "```" in text, name
+        assert "expected result" in lowered, name
+        assert "http-write" in lowered, name
+        assert "approval" in lowered, name
+        assert "never self-approve" in lowered, name
+        for topic in topics:
+            assert topic in lowered, (name, topic)
+        _sources_urls(text, name)
+
+
 def test_api_security_does_not_promise_missing_grpc_steps():
     api = skill_text("api-security").lower()
     assert "grpc" in api
@@ -573,43 +680,43 @@ def test_api_security_does_not_promise_missing_grpc_steps():
 
 def test_docs_counts_and_lists_match():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "**56 skill packs**" in readme
+    assert "**61 skill packs**" in readme
     reference = (ROOT / "docs" / "REFERENCE.md").read_text(encoding="utf-8")
-    assert "56 built-in security knowledge packs" in reference
-    assert "all 56 packs" in reference
-    assert "56 built-in security packs" in reference
-    load_line = next(line for line in reference.splitlines() if "load one of 56" in line)
+    assert "61 built-in security knowledge packs" in reference
+    assert "all 61 packs" in reference
+    assert "61 built-in security packs" in reference
+    load_line = next(line for line in reference.splitlines() if "load one of 61" in line)
     for name in EXPECTED_PACKS:
         assert f"`{name}`" in load_line, name
     for name in REMOVED_PACKS:
         assert f"`{name}`" not in load_line, name
 
     arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    assert "56 packs ship in the wheel" in arch
-    assert "all 56 packs" in arch
+    assert "61 packs ship in the wheel" in arch
+    assert "all 61 packs" in arch
     for name in EXPECTED_PACKS:
         assert name in arch, name
 
     vision = (ROOT / "docs" / "VISION.md").read_text(encoding="utf-8")
-    assert "56 built-in skill packs" in vision
+    assert "61 built-in skill packs" in vision
 
     coverage = (ROOT / "docs" / "SKILL_COVERAGE.md").read_text(encoding="utf-8")
-    assert "Kaiken has 56 built-in skill packs" in coverage
+    assert "Kaiken has 61 built-in skill packs" in coverage
     for name in EXPECTED_PACKS:
         assert f"`{name}`" in coverage, name
     for name in REMOVED_PACKS:
         assert f"`{name}`" not in coverage, name
 
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "56 built-in" in changelog or "Fifty-six" in changelog
+    assert "61 built-in" in changelog
 
 
 def test_skill_guides_state_pack_count_and_match():
     main = (ROOT / "src" / "kaiken" / "data" / "skill" / "SKILL.md").read_text(encoding="utf-8")
     copy = (ROOT / "skills" / "kaiken" / "SKILL.md").read_text(encoding="utf-8")
     assert main == copy
-    assert main.count("56 packs") >= 2
-    assert "all 56 pack names" in main
+    assert main.count("61 packs") >= 2
+    assert "all 61 pack names" in main
     assert "all 46" not in main
 
 
