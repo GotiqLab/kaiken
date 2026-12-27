@@ -1163,8 +1163,10 @@ def _executive_summary_html(case: dict[str, Any]) -> str:
         "<li><strong>Proven findings by severity:</strong> "
         + _html_text(_severity_breakdown_text(data["severity_counts"]))
         + "</li>",
-        f"<li><strong>Proven vs leads:</strong> {data['proven']} proven, "
-        f"{data['leads']} unproven lead(s)</li>",
+        (
+            f"<li><strong>Proven vs leads:</strong> {data['proven']} proven, "
+            f"{data['leads']} unproven lead(s)</li>"
+        ),
         f"<li><strong>Most important:</strong> {_html_text(data['takeaway'])}</li>",
         f"<li><strong>Posture:</strong> {_html_text(data['posture'])}</li>",
         "</ul></section>",
