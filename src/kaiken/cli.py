@@ -14,6 +14,7 @@ from typing import Any, NoReturn
 
 from kaiken import __version__, doctor, setup
 from kaiken.coach import render_case_list
+from kaiken.config import ScanConfig, load_scan_config
 from kaiken.errors import HarnessError
 from kaiken.gates import SEVERITIES, evaluate_stage, is_approved, report_recorded
 from kaiken.install import HOSTS, install, preflight_host_configs
@@ -535,6 +536,26 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("har_path", help="path to the .har file")
 
     p = sub.add_parser(
+        "import-spec",
+        help="import an OpenAPI/Swagger spec or Postman collection file as surface leads "
+        "(JSON or YAML; sends nothing)",
+    )
+    _add_path(p)
+    p.add_argument("spec_path", help="path to the spec or Postman collection file")
+    p.add_argument(
+        "--kind",
+        choices=["auto", "openapi", "swagger", "postman"],
+        default="auto",
+        help="file type (default: auto-detect from the content)",
+    )
+    p.add_argument(
+        "--base-url",
+        default="",
+        help="origin the API is served from, for an OpenAPI spec whose servers are relative "
+        "or missing (for example http://127.0.0.1:3000)",
+    )
+
+    p = sub.add_parser(
         "export",
         help="write the report or findings (md, html, json, sarif, csv or coverage) to a file",
     )
@@ -621,6 +642,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_path(p)
     p.add_argument(
+        "--config",
+        default="",
+        metavar="PATH",
+        help="JSON, YAML or TOML file setting target(s), scope, mode, instruction, auth "
+        "headers and logins (CLI flags override the config; the config overrides defaults)",
+    )
+    p.add_argument(
         "--target", "-t", action="append", default=[], help="URL, host or path (repeatable)"
     )
     p.add_argument(
@@ -636,11 +664,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--deny", action="append", default=[], help="out-of-scope entry")
     p.add_argument("--rules", action="append", default=[], help="extra rule of engagement")
     p.add_argument("--name", default="", help="case title (default: Scan: first target)")
-    p.add_argument("--mode", choices=["quick", "standard", "deep"], default="standard")
+    p.add_argument("--mode", choices=["quick", "standard", "deep"], default=None)
     p.add_argument(
         "--approach",
         choices=VALID_APPROACHES,
-        default="hybrid",
+        default=None,
         help="testing style: tool-first, model-led chain or hybrid (default: hybrid)",
     )
     p.add_argument("--max-turns", type=int, default=None, help="maximum model turns")
@@ -650,7 +678,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--min-interval-ms",
         type=_interval_ms,
-        default=0,
+        default=None,
         help="minimum ms between HTTP requests (0-10000)",
     )
     p.add_argument(
@@ -770,6 +798,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_proxy(p)
     _add_tls_cert(p)
+
+    p = sub.add_parser(
+        "preflight",
+        help="check the model answers and does not refuse authorized security work",
+    )
+    p.add_argument("--provider", choices=PROVIDER_CHOICES, default=None)
+    p.add_argument("--model", default=None, help="model name (or set KAIKEN_MODEL)")
+    p.add_argument(
+        "--no-refusal-check",
+        action="store_true",
+        help="only confirm the key and model; skip the refusal probe",
+    )
 
     sub.add_parser("version", help="print the version")
     return parser
@@ -1475,6 +1515,11 @@ def _cmd_import_har(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_import_spec(args: argparse.Namespace) -> int:
+    print(_harness(args).import_spec(args.spec_path, kind=args.kind, base_url=args.base_url))
+    return EXIT_OK
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     suffix = Path(args.out).suffix.lower()
     if suffix and suffix not in EXPORT_SUFFIX_FORMATS:
@@ -1795,13 +1840,57 @@ def _scan_any_http_answer(harness: Harness) -> bool:
     return False
 
 
+def _pick_value(cli: Any, cfg: Any, default: Any) -> Any:
+    """CLI value wins when set, then the config value, then the default."""
+    if cli is not None:
+        return cli
+    if cfg is not None:
+        return cfg
+    return default
+
+
+def _merge_scan_config(args: argparse.Namespace, config: ScanConfig | None) -> dict[str, Any]:
+    """Resolve scan inputs: explicit CLI flags over config values over defaults.
+
+    A non-empty CLI list (target, allow, deny, rules, header-env) overrides the
+    config list. Capability flags (allow-active, allow-write, open-egress and so
+    on) are never read from the config; the operator grants them on the command
+    line so a config file cannot open a gate by itself.
+    """
+    cfg = config or ScanConfig()
+    return {
+        "targets": list(args.target) if args.target else list(cfg.targets),
+        "target_lists": list(args.target_list) if args.target_list else list(cfg.target_lists),
+        "extra_allow": list(args.allow) if args.allow else list(cfg.allow),
+        "deny": list(args.deny) if args.deny else list(cfg.deny),
+        "rules": list(args.rules) if args.rules else list(cfg.rules),
+        "name": args.name or cfg.name or "",
+        "mode": _pick_value(args.mode, cfg.mode, None),
+        "approach": _pick_value(args.approach, cfg.approach, None),
+        "instruction": args.instruction or cfg.instruction or "",
+        "max_turns": _pick_value(args.max_turns, cfg.max_turns, None),
+        "max_requests": _pick_value(args.max_requests, cfg.max_requests, None),
+        "max_minutes": _pick_value(args.max_minutes, cfg.max_minutes, None),
+        "min_interval_ms": _pick_value(args.min_interval_ms, cfg.min_interval_ms, 0),
+        "header_env": list(args.header_env) if args.header_env else list(cfg.header_env),
+    }
+
+
 def _cmd_scan(args: argparse.Namespace) -> int:
     harness = _harness(args)
     try:
+        config = load_scan_config(args.config) if args.config else None
+        merged = _merge_scan_config(args, config)
         # Resolve auth headers from the environment before any case or run is created, so a
         # bad pair or a missing env var fails first and no secret value is ever constructed later.
-        default_headers, secret_header_names = resolve_header_env(args.header_env)
-        identities = load_identities(getattr(args, "identity_file", "") or "")
+        default_headers, secret_header_names = resolve_header_env(merged["header_env"])
+        # Identities come from --identity-file when given, else from the config logins.
+        # Either way they flow through build_scan_plan, which refuses a login without
+        # --allow-write, so a config file cannot weaken the http-write gate.
+        if args.identity_file:
+            identities = load_identities(args.identity_file)
+        else:
+            identities = list(config.identities) if config is not None else []
         if args.open_egress and not args.allow_shell_network:
             raise HarnessError(
                 "--open-egress needs the shell-network approval. Add --allow-shell-network to "
@@ -1810,24 +1899,24 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         if args.max_cost is not None and not 0 < args.max_cost < math.inf:
             raise HarnessError("--max-cost must be a positive number of US dollars")
         plan = build_scan_plan(
-            targets=args.target,
-            target_lists=args.target_list,
-            extra_allow=args.allow,
-            deny=args.deny,
-            rules=args.rules,
-            name=args.name,
+            targets=merged["targets"],
+            target_lists=merged["target_lists"],
+            extra_allow=merged["extra_allow"],
+            deny=merged["deny"],
+            rules=merged["rules"],
+            name=merged["name"],
             authorized_by=args.authorized_by,
             authorization=args.authorization,
             allow_active=args.allow_active,
             allow_write=args.allow_write,
             allow_shell_network=args.allow_shell_network,
-            scan_mode=args.mode,
-            approach=args.approach,
-            max_turns=args.max_turns,
-            max_requests=args.max_requests,
-            max_minutes=args.max_minutes,
-            min_interval_ms=args.min_interval_ms,
-            instruction=args.instruction,
+            scan_mode=merged["mode"],
+            approach=merged["approach"],
+            max_turns=merged["max_turns"],
+            max_requests=merged["max_requests"],
+            max_minutes=merged["max_minutes"],
+            min_interval_ms=merged["min_interval_ms"],
+            instruction=merged["instruction"],
             workspace_write=args.workspace_write,
             sandbox_enabled=not args.no_sandbox,
             auth_header_names=list(default_headers),
@@ -1965,9 +2054,19 @@ def _cmd_sandbox(args: argparse.Namespace) -> int:
     raise HarnessError(f"unknown sandbox command {args.sandbox_command!r}")
 
 
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    from kaiken.preflight import format_report, run_preflight
+
+    provider = resolve_provider(provider=args.provider, model=args.model)
+    report = run_preflight(provider, refusal_check=not args.no_refusal_check)
+    print(format_report(report))
+    return EXIT_OK if report.ok else EXIT_ERROR
+
+
 def _cmd_skills(args: argparse.Namespace) -> int:
+    skills_root = getattr(args, "path", ".") or "."
     if args.skills_command == "list":
-        items = list_skills()
+        items = list_skills(skills_root)
         if not items:
             print("No skill packs are installed.")
             return EXIT_OK
@@ -1975,7 +2074,7 @@ def _cmd_skills(args: argparse.Namespace) -> int:
             print(f"{item.name}  {item.description}")
         return EXIT_OK
     if args.skills_command == "show":
-        print(skill_text(args.name), end="")
+        print(skill_text(args.name, skills_root), end="")
         return EXIT_OK
     raise HarnessError(f"unknown skills command {args.skills_command!r}")
 
@@ -2085,6 +2184,7 @@ def main(argv: list[str] | None = None) -> int:
         "surface": _cmd_surface,
         "retest": _cmd_retest,
         "import-har": _cmd_import_har,
+        "import-spec": _cmd_import_spec,
         "known": _cmd_known,
         "source": _cmd_source,
         "verify": _cmd_verify,
@@ -2093,6 +2193,7 @@ def main(argv: list[str] | None = None) -> int:
         "doctor": _cmd_doctor,
         "run": _cmd_run,
         "scan": _cmd_scan,
+        "preflight": _cmd_preflight,
         "sandbox": _cmd_sandbox,
         "skills": _cmd_skills,
         "runs": _cmd_runs,
