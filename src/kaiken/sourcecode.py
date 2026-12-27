@@ -545,6 +545,141 @@ def format_source_result(result: dict[str, Any], *, max_lines: int = 120) -> str
     return "\n".join(lines)
 
 
+def line_in_ranges(line: Any, ranges: list[tuple[int, int]]) -> bool:
+    """True when a 1-based line number falls inside any inclusive range."""
+    if not isinstance(line, int) or isinstance(line, bool):
+        return False
+    return any(start <= line <= end for start, end in ranges)
+
+
+def review_diff_source(
+    root: Path, changed: dict[str, list[tuple[int, int]]]
+) -> dict[str, Any]:
+    """Review only the changed files of a diff, keeping hits on changed lines.
+
+    Each file path from the diff is scanned with the same source reviewer the
+    `source` route uses, so no parallel reviewer is built. The shared file-safety
+    rules validate every path, so one that escapes the project root, names a
+    secret file, sits in a skipped folder or is missing on disk is refused and
+    listed as skipped. Routes and risky-call leads are kept only when they fall
+    on a changed line, so the review focuses on the diff and never runs the code.
+    """
+    base = Path(root).resolve()
+    files_out: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    routes: list[dict[str, Any]] = []
+    leads: list[dict[str, Any]] = []
+    truncated: list[str] = []
+    reviewed = 0
+    for rel in sorted(changed):
+        if reviewed >= MAX_SOURCE_FILES:
+            if "file_limit" not in truncated:
+                truncated.append("file_limit")
+            break
+        ranges = changed[rel]
+        try:
+            sub = scan_source_tree(base, rel)
+        except HarnessError as exc:
+            skipped.append({"file": rel, "reason": str(exc)})
+            continue
+        reviewed += 1
+        sub_routes = [item for item in sub.get("routes", []) if isinstance(item, dict)]
+        sub_leads = [item for item in sub.get("leads", []) if isinstance(item, dict)]
+        file_routes = [item for item in sub_routes if line_in_ranges(item.get("line"), ranges)]
+        file_leads = [item for item in sub_leads if line_in_ranges(item.get("line"), ranges)]
+        for item in sub.get("truncated", []):
+            if item not in truncated:
+                truncated.append(str(item))
+        routes.extend(file_routes)
+        leads.extend(file_leads)
+        files_out.append(
+            {
+                "file": rel,
+                "changed_ranges": [[start, end] for start, end in ranges],
+                "routes_in_changed": len(file_routes),
+                "leads_in_changed": len(file_leads),
+                "routes_in_file": len(sub_routes),
+                "leads_in_file": len(sub_leads),
+            }
+        )
+    routes.sort(key=lambda item: (str(item.get("file", "")), int(item.get("line", 0))))
+    leads.sort(key=lambda item: (str(item.get("file", "")), int(item.get("line", 0))))
+    return {
+        "source": "diff",
+        "files_changed": len(changed),
+        "files_reviewed": reviewed,
+        "files": files_out,
+        "routes": routes,
+        "leads": leads,
+        "skipped": skipped,
+        "truncated": truncated,
+    }
+
+
+def format_diff_review(result: dict[str, Any], *, max_lines: int = 120) -> str:
+    """Bounded plain-text output for a diff review. Route lines and leads only."""
+    raw_files = result.get("files")
+    files: list[Any] = [item for item in raw_files if isinstance(item, dict)] if isinstance(
+        raw_files, list
+    ) else []
+    routes = [item for item in result.get("routes", []) if isinstance(item, dict)]
+    leads = [item for item in result.get("leads", []) if isinstance(item, dict)]
+    skipped = [item for item in result.get("skipped", []) if isinstance(item, dict)]
+    raw_truncated = result.get("truncated")
+    truncated: list[Any] = raw_truncated if isinstance(raw_truncated, list) else []
+    lines = [
+        (
+            f"Diff review: {result.get('files_reviewed', 0)} of "
+            f"{result.get('files_changed', 0)} changed file(s) reviewed, "
+            f"{len(routes)} route(s) and {len(leads)} risky-call lead(s) on changed lines. "
+            "Leads only, not proof or findings."
+        )
+    ]
+    for entry in files[:max_lines]:
+        if not isinstance(entry, dict):
+            continue
+        raw_ranges = entry.get("changed_ranges") or []
+        span = ", ".join(
+            f"{pair[0]}-{pair[1]}"
+            for pair in raw_ranges
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+        )
+        lines.append(
+            f"- {entry.get('file')}  changed lines: {span or 'none'}  "
+            f"routes {entry.get('routes_in_changed', 0)}/{entry.get('routes_in_file', 0)}  "
+            f"leads {entry.get('leads_in_changed', 0)}/{entry.get('leads_in_file', 0)}"
+        )
+    lines.append("Routes on changed lines:")
+    if routes:
+        for route in routes[:max_lines]:
+            line = (
+                f"- {route.get('method')} {route.get('path')}  "
+                f"{route.get('file')}:{route.get('line')}  "
+                f"handler={route.get('handler') or '?'} framework={route.get('framework') or '?'}"
+            )
+            if route.get("middleware"):
+                line += f" middleware={route['middleware']}"
+            lines.append(line)
+    else:
+        lines.append("- none on the changed lines")
+    lines.append(f"Risky-call leads ({LEAD_LABEL}; where to look, never findings):")
+    if leads:
+        for lead in leads[:max_lines]:
+            lines.append(
+                f"- [{LEAD_LABEL}] {lead.get('file')}:{lead.get('line')} "
+                f"{lead.get('pattern')}: {lead.get('snippet')}"
+            )
+    else:
+        lines.append("- none on the changed lines")
+    if skipped:
+        lines.append("Skipped files:")
+        for item in skipped[:max_lines]:
+            lines.append(f"- {item.get('file')}: {item.get('reason')}")
+    if truncated:
+        lines.append("Truncated: " + ", ".join(str(item) for item in truncated))
+    return "\n".join(lines)
+
+
 def route_is_template(path: str) -> bool:
     """Expose template detection for callers converting source routes."""
     return is_template(path)
