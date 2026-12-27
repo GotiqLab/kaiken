@@ -11,10 +11,6 @@ permissions:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
-    # macOS hosted runners are often not acquired ("job was not acquired by Runner
-    # of type hosted"), which would red the whole run. Mark only macOS non-blocking
-    # so it still gives signal when a runner is free but never blocks when it is not.
-    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -24,9 +20,10 @@ jobs:
           # File locking and sharing behave differently on Windows.
           - os: windows-latest
             python-version: "3.12"
-          - os: macos-latest
-            python-version: "3.12"
-            experimental: true
+    # macOS is not in this per-push matrix: its hosted runners are frequently not
+    # acquired, which cancels the job and reds the whole run (continue-on-error does
+    # not cover a cancelled job). macOS runs the same checks on a weekly schedule in
+    # macos.yml instead, so push CI stays green while macOS regressions are caught.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

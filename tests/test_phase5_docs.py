@@ -462,8 +462,17 @@ def test_sandbox_image_workflow_builds_weekly_runs_ten_examples_and_never_publis
         assert forbidden not in lowered
 
 
-def test_ci_runs_full_checks_on_linux_windows_and_macos():
+def test_ci_runs_full_checks_on_linux_and_windows_with_macos_scheduled():
     yaml = pytest.importorskip("yaml")
+    checks = (
+        "uv run ruff check src tests evals",
+        "uv run ruff format --check src tests evals",
+        "uv run mypy",
+        "uv run pytest",
+    )
+    # Push CI runs the full checks on Linux (3.11-3.13) and Windows. macOS is NOT in
+    # the per-push matrix: its hosted runners are often not acquired, which cancels
+    # the job and reds the whole run, so it runs on a weekly schedule in macos.yml.
     data = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     job = data["jobs"]["test"]
     matrix = job["strategy"]["matrix"]
@@ -471,15 +480,20 @@ def test_ci_runs_full_checks_on_linux_windows_and_macos():
     assert matrix["python-version"] == ["3.11", "3.12", "3.13"]
     included = {(row["os"], row["python-version"]) for row in matrix["include"]}
     assert ("windows-latest", "3.12") in included
-    assert ("macos-latest", "3.12") in included
+    assert not any(os == "macos-latest" for os, _ in included)
     runs = "\n".join(str(step.get("run", "")) for step in job["steps"])
-    for command in (
-        "uv run ruff check src tests evals",
-        "uv run ruff format --check src tests evals",
-        "uv run mypy",
-        "uv run pytest",
-    ):
+    for command in checks:
         assert command in runs
+    # macOS still runs the same full checks, on a weekly schedule plus on demand.
+    mac = yaml.safe_load((ROOT / ".github/workflows/macos.yml").read_text(encoding="utf-8"))
+    triggers = mac.get("on") or mac.get(True) or {}  # PyYAML parses `on:` as True
+    assert "schedule" in triggers
+    assert "workflow_dispatch" in triggers
+    mac_job = mac["jobs"]["test-macos"]
+    assert mac_job["runs-on"] == "macos-latest"
+    mac_runs = "\n".join(str(step.get("run", "")) for step in mac_job["steps"])
+    for command in checks:
+        assert command in mac_runs
 
 
 # ---- 5.27 contributor files and thin spots ---------------------------------

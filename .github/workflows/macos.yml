@@ -1,0 +1,33 @@
+name: CI (macOS)
+
+# GitHub's hosted macOS runners are frequently not acquired for this repo, which
+# cancels the job and would red every push run (continue-on-error does not cover a
+# cancelled job). macOS runs the full checks on a weekly schedule and on demand
+# instead, so push CI stays green on Linux and Windows while macOS regressions are
+# still caught. A missed runner only reds this scheduled run, never push CI.
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --extra mcp --python ${{ matrix.python-version }}
+      - run: uv run ruff check src tests evals
+      - run: uv run ruff format --check src tests evals
+      - run: uv run mypy
+      - run: uv run pytest
