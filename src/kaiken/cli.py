@@ -568,16 +568,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p = sub.add_parser(
+        "import-scan",
+        help="import nmap, nuclei or ffuf scan results as surface leads (sends nothing)",
+    )
+    _add_path(p)
+    p.add_argument(
+        "scan_path",
+        help="path to the nmap XML/greppable, nuclei JSON/JSONL, or ffuf JSON file",
+    )
+    p.add_argument(
+        "--kind",
+        choices=["auto", "nmap", "nuclei", "ffuf"],
+        default="auto",
+        help="scan tool (default: auto-detect from the content)",
+    )
+
+    p = sub.add_parser(
         "export",
-        help="write the report or findings (md, html, json, sarif, csv or coverage) to a file",
+        help="write the report or findings (md, html, json, sarif, csv, coverage or pdf) to a file",
     )
     _add_path(p)
     p.add_argument("--out", default="kaiken-report.md")
     p.add_argument(
         "--format",
-        choices=["md", "html", "json", "sarif", "csv", "coverage"],
+        choices=["md", "html", "json", "sarif", "csv", "coverage", "pdf"],
         default=None,
-        help="output format (default: inferred from the file extension, otherwise md)",
+        help="output format (default: inferred from the file extension, otherwise md). "
+        "pdf needs the pdf extra",
     )
 
     p = sub.add_parser("setup", help="set up Kaiken: create the first case and connect a host")
@@ -1427,6 +1444,7 @@ EXPORT_SUFFIX_FORMATS = {
     ".sarif": "sarif",
     ".csv": "csv",
     ".coverage": "coverage",
+    ".pdf": "pdf",
 }
 
 
@@ -1559,13 +1577,19 @@ def _cmd_import_spec(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_import_scan(args: argparse.Namespace) -> int:
+    print(_harness(args).import_scan(args.scan_path, kind=args.kind))
+    return EXIT_OK
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     suffix = Path(args.out).suffix.lower()
     if suffix and suffix not in EXPORT_SUFFIX_FORMATS:
         accepted = ", ".join(sorted(EXPORT_SUFFIX_FORMATS))
         raise HarnessError(
             f"unknown export file extension {suffix!r} for {args.out}. Accepted extensions: "
-            f"{accepted}. Use --format md, html, json, sarif, csv or coverage with one of them."
+            f"{accepted}. Use --format md, html, json, sarif, csv, coverage or pdf "
+            "with one of them."
         )
     fmt = args.format or EXPORT_SUFFIX_FORMATS.get(suffix, "md")
     target = _harness(args).export(args.out, fmt=fmt)
@@ -2270,6 +2294,7 @@ def main(argv: list[str] | None = None) -> int:
         "retest": _cmd_retest,
         "import-har": _cmd_import_har,
         "import-spec": _cmd_import_spec,
+        "import-scan": _cmd_import_scan,
         "known": _cmd_known,
         "source": _cmd_source,
         "review-diff": _cmd_review_diff,

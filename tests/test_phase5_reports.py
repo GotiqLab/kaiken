@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 from pathlib import Path
 from typing import Any
@@ -844,7 +845,13 @@ def test_cli_export_writes_html_and_refuses_unknown_endings(tmp_path, capsys):
     capsys.readouterr()
     assert json.loads(coverage_path.read_text(encoding="utf-8"))["case_id"] == h.case()["id"]
 
-    for suffix in (".pdf", ".txt", ".exe", ".xml"):
+    if importlib.util.find_spec("reportlab") is not None:
+        pdf_path = tmp_path / "report.pdf"
+        assert main(["export", "--path", str(tmp_path), "--out", str(pdf_path)]) == EXIT_OK
+        capsys.readouterr()
+        assert pdf_path.read_bytes().startswith(b"%PDF")
+
+    for suffix in (".txt", ".exe", ".xml"):
         bad = tmp_path / f"report{suffix}"
         code = main(["export", "--path", str(tmp_path), "--out", str(bad)])
         err = capsys.readouterr().err
