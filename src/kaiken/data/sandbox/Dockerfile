@@ -23,6 +23,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     apktool jadx ghidra binwalk binwalk3 radare2 rizin \
     && rm -rf /var/lib/apt/lists/*
 
+# Hashcat needs the OpenCL ICD loader to discover the PoCL CPU runtime.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ocl-icd-libopencl1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Kali ships ProjectDiscovery httpx as httpx-toolkit. Expose the usual name.
 RUN test -x "$(command -v httpx-toolkit)" \
     && ln -sf "$(command -v httpx-toolkit)" /usr/local/bin/httpx \

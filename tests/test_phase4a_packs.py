@@ -100,6 +100,7 @@ def test_dockerfile_installs_offensive_and_mobile_tooling():
         assert re.search(rf"\b{re.escape(package)}\b", dockerfile), package
     for binary in ("mobsf", "frida", "frida-ps", "frida-trace", "objection"):
         assert f"/usr/local/bin/{binary}" in dockerfile, binary
+    assert "ocl-icd-libopencl1" in dockerfile
     assert "mobsf==4.7.1" in dockerfile
     assert "objection==1.12.5" in dockerfile
 

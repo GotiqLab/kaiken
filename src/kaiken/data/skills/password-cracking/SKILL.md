@@ -12,7 +12,7 @@ description: "Load for authorized offline password and hash cracking with Hashca
 - Do not use this pack for online password spraying, credential stuffing or attacks against production login endpoints. Those need explicit approval, lockout math and rate controls in the matching identity pack.
 
 ## Tool limits and safety
-- The sandbox image ships `hashcat` and `john`. It has no host GPU passthrough, so Hashcat in the sandbox is limited to available CPU or OpenCL backends and is much slower than a host GPU. John's CPU modes work well for small, targeted tests. Do not claim a GPU run happened in the sandbox.
+- The sandbox image ships `hashcat` and `john`. It has no host GPU passthrough, so Hashcat uses the PoCL CPU runtime inside the sandbox and is much slower than a host GPU. John's CPU modes work well for small, targeted tests. Do not claim a GPU run happened in the sandbox.
 - Wordlists, rules and potfiles must come from the engagement workspace or operator input. Do not download wordlists during a scan. The image's general web wordlist is not a password dictionary; ask the operator for an approved list when one is needed.
 - Crack only hashes from assets in written scope. Treat hashes, salts, recovered plaintext and potfiles as secrets. Keep them under `/tmp` or the approved workspace path, redact values in reports and delete cracking artifacts when finished.
 - Do not crack real user credentials beyond the minimum needed to prove the weakness. Prefer a test account or a known test vector. Never reuse recovered credentials against other systems or accounts.
