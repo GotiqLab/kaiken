@@ -583,6 +583,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="scan tool (default: auto-detect from the content)",
     )
 
+    mem = sub.add_parser("memory", help="notes saved on this target, recalled with run --memory")
+    mem_sub = mem.add_subparsers(dest="memory_command", required=True)
+    pm = mem_sub.add_parser("add", help="save a note on the current target")
+    _add_path(pm)
+    pm.add_argument("note", help="the note to save (masked for secrets, capped in length)")
+    pm = mem_sub.add_parser("list", help="list notes saved on the current target")
+    _add_path(pm)
+    pm.add_argument("--limit", type=int, default=20, help="how many recent notes to show")
+    pm = mem_sub.add_parser("clear", help="delete notes saved on the current target")
+    _add_path(pm)
+
     p = sub.add_parser(
         "export",
         help="write the report or findings (md, html, json, sarif, csv, coverage or pdf) to a file",
@@ -661,6 +672,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_tls_cert(p)
     p.add_argument(
         "--no-agents", action="store_true", help="disable read-only subagents for this run"
+    )
+    p.add_argument(
+        "--memory",
+        action="store_true",
+        help="recall notes saved on this target in earlier runs (off by default)",
     )
     p.add_argument("--quiet", action="store_true", help="do not print the tool trace to stderr")
 
@@ -775,6 +791,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("runs", help="list agent-loop runs recorded in this project")
     _add_path(p)
+
+    p = sub.add_parser(
+        "watch", help="open a read-only local web page that shows a run's live state"
+    )
+    _add_path(p)
+    p.add_argument(
+        "run_id", nargs="?", default="", help="run id to watch (default: the most recent run)"
+    )
+    p.add_argument(
+        "--port", type=int, default=8787, help="localhost port for the viewer (default: 8787)"
+    )
+    p.add_argument(
+        "--open", dest="open_browser", action="store_true", help="open the viewer in your browser"
+    )
 
     sb = sub.add_parser("sandbox", help="check or build the Docker sandbox image")
     sb_sub = sb.add_subparsers(dest="sandbox_command", required=True)
@@ -1582,6 +1612,27 @@ def _cmd_import_scan(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_memory(args: argparse.Namespace) -> int:
+    harness = _harness(args)
+    command = getattr(args, "memory_command", "")
+    if command == "add":
+        note = harness.remember(args.note)
+        print(f"Saved {note['id']} on the current target.")
+        return EXIT_OK
+    if command == "list":
+        notes = harness.recall(limit=getattr(args, "limit", 20))
+        if not notes:
+            print("No notes saved on the current target.")
+            return EXIT_OK
+        for note in notes:
+            print(f"{note['id']}  {note['at']}  {note['text']}")
+        return EXIT_OK
+    if command == "clear":
+        print(f"Cleared {harness.forget_memory()} note(s) on the current target.")
+        return EXIT_OK
+    raise HarnessError("memory needs a subcommand: add, list or clear")
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     suffix = Path(args.out).suffix.lower()
     if suffix and suffix not in EXPORT_SUFFIX_FORMATS:
@@ -1774,6 +1825,7 @@ def _dispatch_run_loop(
         helper_model=args.helper_model,
         fallback_models=args.fallback_model,
         stop_on_report=stop_on_report,
+        use_memory=getattr(args, "memory", False),
     )
 
 
@@ -2205,6 +2257,18 @@ def _cmd_runs(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_watch(args: argparse.Namespace) -> int:
+    from kaiken.runviewer import serve_run
+
+    harness = _harness(args)
+    # Default to the most recent run when RUN_ID is omitted. resume.py validates the
+    # id and raises a clear error when there are no runs or the id is unknown.
+    run_id = resolve_run_id(harness.store, (args.run_id or "").strip() or "last")
+    # serve_run prints the URL before it starts serving (read-only, localhost only).
+    serve_run(harness.store, run_id, port=args.port, open_browser=args.open_browser)
+    return EXIT_OK
+
+
 def _cmd_install(args: argparse.Namespace) -> int:
     root = _require_project_dir(args.path)
     hosts = list(HOSTS) if "all" in args.hosts else list(dict.fromkeys(args.hosts))
@@ -2295,6 +2359,7 @@ def main(argv: list[str] | None = None) -> int:
         "import-har": _cmd_import_har,
         "import-spec": _cmd_import_spec,
         "import-scan": _cmd_import_scan,
+        "memory": _cmd_memory,
         "known": _cmd_known,
         "source": _cmd_source,
         "review-diff": _cmd_review_diff,
@@ -2308,6 +2373,7 @@ def main(argv: list[str] | None = None) -> int:
         "sandbox": _cmd_sandbox,
         "skills": _cmd_skills,
         "runs": _cmd_runs,
+        "watch": _cmd_watch,
         "install": _cmd_install,
         "mcp": _cmd_mcp,
     }
