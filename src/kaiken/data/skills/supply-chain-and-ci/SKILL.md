@@ -19,6 +19,12 @@ osv-scanner scan source -r /workspace --offline-vulnerabilities --offline --form
 ```
 - Expected result: a table of affected packages with vulnerability ids and fixed versions, each marked that reachability is not proven, plus a note of any ecosystem whose offline database was missing. If the output says the lookup failed or the network is unreachable, the results are incomplete; do not call the project clean. A flagged package means a vulnerable version, not a reachable path; confirm the call site before you report it.
 - For an ecosystem the sandbox has no offline database for (often npm, Go, Java or container images), ask the operator to run a read-only scan outside the sandbox and provide the output, or approve egress and a local offline database. Record the database date; a stale database is a blind spot.
+- CVE lookup for a fingerprinted version: in a black-box scan you may read a specific dependency and version from a response header, a banner, an error page or a JavaScript bundle, with no lockfile to scan. To check that one version against the offline database, write a minimal manifest for its ecosystem into a scratch folder and scan the folder. The lookup stays offline and queries no public API. PyPI example:
+```bash
+mkdir -p /tmp/kaiken-cve && printf 'flask==2.0.1\n' > /tmp/kaiken-cve/requirements.txt
+osv-scanner scan source -r /tmp/kaiken-cve --offline-vulnerabilities --offline --format table
+```
+For npm write a `package.json` with the one dependency, for Go a `go.mod` line. Only ecosystems with a seeded offline database return results; others are reported as not checked, never clean. A match is still a lead: confirm the version and a reachable path before you report it. Kaiken has no web search for CVEs or exploits on purpose, so it never leaves the recorded scope; use the offline database and the operator for anything it does not cover.
 - Use `gitleaks` for workspace secrets and `opengrep` with `/opt/kaiken/rules/opengrep-minimal.yml` for risky patterns. Their output is a lead.
 - `gitleaks dir /workspace` scans the current files only. To catch a secret that was committed and later removed, scan the git history as well (values stay redacted):
 ```bash
