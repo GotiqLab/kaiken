@@ -904,12 +904,14 @@ def build_server(
         )
 
     @mcp.tool(annotations=networks)
-    def kaiken_http_batch(requests: list[dict[str, Any]]) -> str:
+    def kaiken_http_batch(requests: list[dict[str, Any]], simultaneous: bool = False) -> str:
         """Send 1 to 8 HTTP requests concurrently in one call. Each item accepts the
         kaiken_http_request fields. Needs a recorded active-tests or write-tests grant.
         Budget is reserved atomically, request ids are assigned in input order and
         results come back in input order with per-item errors. Same scope, approval
-        and logging rules as kaiken_http_request."""
+        and logging rules as kaiken_http_request. Set simultaneous to release every
+        request on the wire at the same instant for a race-condition test; a proxy is
+        refused on that path."""
         from kaiken.tools import _http_batch
 
         mark_network()
@@ -920,6 +922,44 @@ def build_server(
                 requests=requests,
                 pacer=opts.pacer,
                 default_headers=opts.default_headers,
+                secret_header_names=opts.secret_header_names,
+                proxy=opts.proxy,
+                tls_cert=tls_cert,
+                simultaneous=simultaneous,
+            )
+        )
+
+    @mcp.tool(annotations=networks)
+    def kaiken_http_raw(
+        url: str,
+        method: str = "GET",
+        headers: list | dict | None = None,
+        body: str | None = None,
+        body_base64: str | None = None,
+        http_version: str = "1.1",
+        hypothesis_id: str = "",
+    ) -> str:
+        """Send one raw HTTP request with tester-controlled bytes: an exact method
+        token, header names in the order and case given (a list of [name, value]
+        pairs keeps duplicates), the framing headers, and the exact body. Scope, the
+        active-tests or write-tests grant, budget, pacing, logging and redaction all
+        apply, the same as kaiken_http_request. Named-user sessions and cookie jars are
+        not used; the bytes are exactly what you specify. A proxy is refused."""
+        from kaiken.tools import _http_raw
+
+        mark_network()
+        opts = shared_options()
+        return run(
+            lambda: _http_raw(
+                harness,
+                method=method,
+                url=url,
+                headers=headers,
+                body=body,
+                body_base64=body_base64,
+                http_version=http_version,
+                hypothesis_id=hypothesis_id,
+                pacer=opts.pacer,
                 secret_header_names=opts.secret_header_names,
                 proxy=opts.proxy,
                 tls_cert=tls_cert,
@@ -1589,6 +1629,15 @@ def build_server(
         imported ids."""
         return run(lambda: harness.import_har(path))
 
+    @mcp.tool(annotations=records)
+    def kaiken_import_spec(path: str, kind: str = "auto", base_url: str = "") -> str:
+        """Import an OpenAPI or Swagger spec (JSON or YAML) or a Postman collection file as
+        surface leads. Sends nothing. kind is auto, openapi, swagger or postman; base_url
+        sets the origin when the file does not carry one. In-scope endpoints join the surface
+        ledger as untested; writes stay behind the approval gate. Imported endpoints are
+        leads, not proof."""
+        return run(lambda: harness.import_spec(path, kind=kind, base_url=base_url))
+
     @mcp.tool(annotations=reads)
     def kaiken_skill(name: str = "") -> str:
         """Read-only. With no name, return the main 'Which tool, when' guide and the index of
@@ -1596,10 +1645,11 @@ def build_server(
         scope, gates and approvals still apply."""
 
         def lookup() -> str:
+            root = harness.store.root
             clean = name.strip() if isinstance(name, str) else ""
             if clean:
-                return skills_module.skill_text(clean)
-            packs = skills_module.list_skills()
+                return skills_module.skill_text(clean, root)
+            packs = skills_module.list_skills(root)
             lines = [
                 _main_skill_guide(),
                 "",

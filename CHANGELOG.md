@@ -5,6 +5,40 @@ own alpha track.
 
 ## Unreleased
 
+- Five fixes to features that were there but broken or weak:
+  - The CI example pins the `kaiken-scan` action to a commit that includes it. The
+    action landed after the `v0.8.0` tag, so `@v0.8.0` failed for anyone copying it.
+  - The Docker sandbox no longer exposes `.env` files or credential folders. Each
+    secret path in the project is covered by an empty read-only mount.
+  - Own-loop run logs now mask secrets a target sends back, the same masking the
+    traffic log uses. The model still sees the real reply.
+  - `kaiken scan --identity-file` logs in during a scan with the same
+    `scope.identities` recipe `run` and MCP use. A login still needs `--allow-write`.
+  - `KAIKEN_REASONING_EFFORT` now drives Anthropic extended thinking and raises
+    `max_tokens` to leave room for the reply.
+- New features:
+  - Dollar cost shows without a price file, from a built-in table the user's price
+    file still overrides, and Anthropic prompt caching marks the static prefix so
+    later turns read it at the cheaper cache-read rate.
+  - `kaiken preflight` checks the key and model answer, and that the model does not
+    refuse plainly authorized security work.
+  - `kaiken scan --config FILE` reads target, scope, mode and logins from one JSON,
+    YAML or TOML file. Capability flags stay on the command line, so a config file
+    can never open a gate by itself.
+  - `kaiken import-spec` and `kaiken_import_spec` import an OpenAPI or Swagger spec
+    (JSON or YAML) or a Postman collection as surface leads.
+  - User-added skill packs load from a project `.kaiken/skills/` folder or
+    `KAIKEN_SKILL_PACKS`. Built-in packs always win on a name clash.
+  - Deeper dependency and secret scans: `osv-scanner` output names which ecosystems
+    its offline database actually covers and marks that reachability is not proven,
+    and `gitleaks git` scans commit history for secrets that were committed and removed.
+  - A raw HTTP sender (`http_raw`, `kaiken_http_raw`) sends tester-controlled bytes,
+    and `http_batch` gains a `simultaneous` option that releases every request on the
+    wire at once for race-condition tests. Both keep the full scope, approval, budget,
+    pacing and redaction path.
+- MCP now has 56 tools. The grouped tool list measures 54 tools / 50,134 chars ->
+  56 tools / 52,839 chars (+2,705, +5.4%). The own loop has 51 tools, or 56 with the
+  five subagent helpers.
 - Kaiken is now on PyPI. Install with `uv tool install "kaiken[mcp]"` or
   `pip install "kaiken[mcp]"`. The GitHub install still works for a pinned tag or `main`.
 - The loop survives the real world better when it runs unattended:

@@ -13,6 +13,7 @@ import contextlib
 import fnmatch
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import secrets
 import shlex
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -1590,6 +1592,32 @@ class HttpOutcome:
 
 
 @dataclass
+class RawWire:
+    """Exact bytes for one raw request, built by the raw sender.
+
+    The raw sender lets a tester set the method, header names, header order and
+    case, and the framing headers (Content-Length, Transfer-Encoding) that the
+    normal path manages for them. The bytes here are sent as given over a plain
+    or TLS socket. Scope, approval, budget, pacing, logging and redaction are
+    still enforced by the caller before these bytes go on the wire.
+    """
+
+    method: str
+    request_target: str
+    header_lines: list[tuple[str, str]]
+    body: bytes
+    http_version: str
+    host: str
+    port: int
+    https: bool
+
+    def wire_bytes(self) -> bytes:
+        start = f"{self.method} {self.request_target} HTTP/{self.http_version}\r\n"
+        head = "".join(f"{name}: {value}\r\n" for name, value in self.header_lines)
+        return start.encode("latin-1") + head.encode("latin-1") + b"\r\n" + self.body
+
+
+@dataclass
 class HttpPlan:
     verb: str
     target_url: str
@@ -1607,6 +1635,9 @@ class HttpPlan:
     secret_header_names: frozenset[str]
     login_secrets: LoginSecrets = field(default_factory=LoginSecrets)
     login_step: bool = False
+    # Set only by the raw sender. When present the transport writes these exact
+    # bytes instead of serializing wire_headers through the HTTP client.
+    raw_wire: RawWire | None = None
 
     def scrub(self, text: str) -> str:
         """Mask named-user passwords, then the secrets this request carried."""
@@ -1975,6 +2006,177 @@ def _prepare_http_plan(
     )
 
 
+DispatchResult = tuple[int | None, list[tuple[str, str]], bytes, str, str, float]
+
+
+def _urllib_dispatch(
+    plan: HttpPlan,
+    *,
+    max_bytes: int,
+    total_timeout: float,
+    tls_context: ssl.SSLContext | None,
+    proxy: str,
+) -> DispatchResult:
+    """Send one request through urllib. The normal path, unchanged in behavior."""
+    status: int | None = None
+    resp_header_items: list[tuple[str, str]] = []
+    raw = b""
+    charset = "utf-8"
+    read_error = ""
+    request = urllib.request.Request(
+        plan.target_url, data=plan.data, headers=plan.wire_headers, method=plan.verb
+    )
+    proxy_map = {"http": proxy, "https": proxy} if proxy else {}
+    handlers: list[Any] = [_NoRedirect, urllib.request.ProxyHandler(proxy_map)]
+    if tls_context is not None:
+        handlers.append(urllib.request.HTTPSHandler(context=tls_context))
+    opener = urllib.request.build_opener(*handlers)
+    deadline = time.monotonic() + total_timeout
+    started_at = time.monotonic()
+    try:
+        with opener.open(request, timeout=total_timeout) as response:
+            status = int(response.status)
+            resp_header_items = [(str(name), str(value)) for name, value in response.headers.items()]
+            try:
+                charset = response.headers.get_content_charset() or "utf-8"
+            except Exception:
+                charset = "utf-8"
+            content_type = _header_from_items(resp_header_items, "content-type")
+            raw, read_error = _read_response_body(
+                response, max_bytes=max_bytes, deadline=deadline, content_type=content_type
+            )
+    except urllib.error.HTTPError as exc:
+        status = int(exc.code)
+        if exc.headers:
+            resp_header_items = [(str(name), str(value)) for name, value in exc.headers.items()]
+        try:
+            charset = (exc.headers.get_content_charset() if exc.headers else None) or "utf-8"
+        except Exception:
+            charset = "utf-8"
+        reader = getattr(exc, "fp", None)
+        if reader is None or not hasattr(reader, "read1"):
+            reader = exc
+        raw, read_error = _read_response_body(
+            reader,
+            max_bytes=max_bytes,
+            deadline=deadline,
+            content_type=_header_from_items(resp_header_items, "content-type"),
+        )
+        with contextlib.suppress(Exception):
+            exc.close()
+    return status, resp_header_items, raw, charset, read_error, started_at
+
+
+def _open_wire_socket(
+    host: str, port: int, https: bool, tls_context: ssl.SSLContext | None, timeout: float
+) -> socket.socket:
+    """Open a TCP (or TLS) socket. Verification matches the urllib path: a given
+    tls_context is honored, otherwise the default verifying context is used."""
+    sock = socket.create_connection((host, port), timeout=timeout)
+    if not https:
+        return sock
+    context = tls_context or ssl.create_default_context()
+    try:
+        return context.wrap_socket(sock, server_hostname=host)
+    except BaseException:
+        with contextlib.suppress(Exception):
+            sock.close()
+        raise
+
+
+def _plan_wire(plan: HttpPlan) -> tuple[str, str, int, bool, bytes]:
+    """The method, destination and exact request bytes for the controlled sender."""
+    if plan.raw_wire is not None:
+        raw = plan.raw_wire
+        return raw.method, raw.host, raw.port, raw.https, raw.wire_bytes()
+    parts = urlsplit(plan.target_url)
+    https = parts.scheme == "https"
+    host = parts.hostname or ""
+    port = parts.port or (443 if https else 80)
+    target = parts.path or "/"
+    if parts.query:
+        target += "?" + parts.query
+    lines = dict(plan.wire_headers)
+    if not any(name.lower() == "host" for name in lines):
+        lines = {"Host": parts.netloc.rsplit("@", 1)[-1], **lines}
+    start = f"{plan.verb} {target} HTTP/1.1\r\n"
+    head = "".join(f"{name}: {value}\r\n" for name, value in lines.items())
+    body = plan.data or b""
+    return plan.verb, host, port, https, start.encode("latin-1") + head.encode("latin-1") + b"\r\n" + body
+
+
+def _controlled_transport(
+    barrier: threading.Barrier | None = None,
+) -> Callable[..., DispatchResult]:
+    """A send path that controls the exact bytes on the wire with http.client's
+    response parser. Used by the raw sender and the true-simultaneous batch. When
+    a barrier is given, every thread connects first, then blocks until all are
+    ready and releases the final byte together (last-byte sync) for a real
+    same-moment race primitive. An HTTP proxy is refused: these bytes must not be
+    silently rerouted. All scope, approval, budget and redaction checks already
+    ran before this transport is reached."""
+
+    def dispatch(
+        plan: HttpPlan,
+        *,
+        max_bytes: int,
+        total_timeout: float,
+        tls_context: ssl.SSLContext | None,
+        proxy: str,
+    ) -> DispatchResult:
+        if proxy:
+            if barrier is not None:
+                barrier.abort()
+            raise HarnessError(
+                "refused: the raw and simultaneous send paths do not support an HTTP proxy; "
+                "unset proxy to use them"
+            )
+        method, host, port, https, buf = _plan_wire(plan)
+        try:
+            sock = _open_wire_socket(host, port, https, tls_context, total_timeout)
+        except BaseException:
+            if barrier is not None:
+                barrier.abort()
+            raise
+        try:
+            sock.settimeout(total_timeout)
+            started_at = time.monotonic()
+            if barrier is not None:
+                # Buffer everything but the last byte, line up, then send the
+                # last byte together so the requests complete as close to the
+                # same instant as the host and network allow.
+                if len(buf) > 1:
+                    sock.sendall(buf[:-1])
+                with contextlib.suppress(threading.BrokenBarrierError):
+                    barrier.wait(timeout=max(1.0, total_timeout))
+                sock.sendall(buf[-1:])
+            else:
+                sock.sendall(buf)
+            response = http.client.HTTPResponse(sock, method=method)
+            response.begin()
+            status = int(response.status)
+            resp_header_items = [(str(name), str(value)) for name, value in response.getheaders()]
+            try:
+                charset = response.headers.get_content_charset() or "utf-8"
+            except Exception:
+                charset = "utf-8"
+            content_type = _header_from_items(resp_header_items, "content-type")
+            raw, read_error = _read_response_body(
+                response,
+                max_bytes=max_bytes,
+                deadline=time.monotonic() + total_timeout,
+                content_type=content_type,
+            )
+            with contextlib.suppress(Exception):
+                response.close()
+            return status, resp_header_items, raw, charset, read_error, started_at
+        finally:
+            with contextlib.suppress(Exception):
+                sock.close()
+
+    return dispatch
+
+
 def _send_http_plan(
     harness: Harness,
     plan: HttpPlan,
@@ -1989,6 +2191,8 @@ def _send_http_plan(
     tls_context: ssl.SSLContext | None,
     proxy: str,
     hash_key: str,
+    transport: Callable[..., DispatchResult] | None = None,
+    pace: bool = True,
 ) -> HttpOutcome:
     sent = (plan.target_url, plan.wire_headers, plan.data)
     canaries.note_sent(harness, *sent, request_id=request_id)
@@ -2002,56 +2206,19 @@ def _send_http_plan(
     charset = "utf-8"
     read_error = ""
     try:
-        request = urllib.request.Request(
-            plan.target_url, data=plan.data, headers=plan.wire_headers, method=plan.verb
-        )
-        proxy_map = {"http": proxy, "https": proxy} if proxy else {}
-        handlers: list[Any] = [_NoRedirect, urllib.request.ProxyHandler(proxy_map)]
-        if tls_context is not None:
-            handlers.append(urllib.request.HTTPSHandler(context=tls_context))
-        opener = urllib.request.build_opener(*handlers)
         # Wait for the shared pacer slot as late as possible so scheduling jitter
-        # between the grant and the real dispatch cannot compress the gap.
-        if pacer is not None:
+        # between the grant and the real dispatch cannot compress the gap. The
+        # simultaneous batch paces once as a unit and passes pace=False here.
+        if pace and pacer is not None:
             pacer.wait()
-        deadline = time.monotonic() + total_timeout
-        started_at = time.monotonic()
-        try:
-            with opener.open(request, timeout=total_timeout) as response:
-                status = int(response.status)
-                resp_header_items = [
-                    (str(name), str(value)) for name, value in response.headers.items()
-                ]
-                try:
-                    charset = response.headers.get_content_charset() or "utf-8"
-                except Exception:
-                    charset = "utf-8"
-                content_type = _header_from_items(resp_header_items, "content-type")
-                raw, read_error = _read_response_body(
-                    response,
-                    max_bytes=max_bytes,
-                    deadline=deadline,
-                    content_type=content_type,
-                )
-        except urllib.error.HTTPError as exc:
-            status = int(exc.code)
-            if exc.headers:
-                resp_header_items = [(str(name), str(value)) for name, value in exc.headers.items()]
-            try:
-                charset = (exc.headers.get_content_charset() if exc.headers else None) or "utf-8"
-            except Exception:
-                charset = "utf-8"
-            reader = getattr(exc, "fp", None)
-            if reader is None or not hasattr(reader, "read1"):
-                reader = exc
-            raw, read_error = _read_response_body(
-                reader,
-                max_bytes=max_bytes,
-                deadline=deadline,
-                content_type=_header_from_items(resp_header_items, "content-type"),
-            )
-            with contextlib.suppress(Exception):
-                exc.close()
+        dispatch = transport if transport is not None else _urllib_dispatch
+        status, resp_header_items, raw, charset, read_error, started_at = dispatch(
+            plan,
+            max_bytes=max_bytes,
+            total_timeout=total_timeout,
+            tls_context=tls_context,
+            proxy=proxy,
+        )
     except Exception as exc:
         elapsed = time.monotonic() - started_at
         reason_obj = exc.reason if isinstance(exc, urllib.error.URLError) else exc
@@ -2543,9 +2710,17 @@ def _http_batch(
     pacer: Any = None,
     proxy: str = "",
     tls_cert: str = "",
+    simultaneous: bool = False,
 ) -> str:
     if not isinstance(requests, list) or not 1 <= len(requests) <= MAX_BATCH_REQUESTS:
         raise HarnessError(f"requests must be a list of between 1 and {MAX_BATCH_REQUESTS} items")
+    if not isinstance(simultaneous, bool):
+        raise HarnessError("simultaneous must be true or false")
+    if simultaneous and proxy:
+        raise HarnessError(
+            "refused: simultaneous http_batch does not support an HTTP proxy; its bytes must "
+            "not be rerouted. Unset proxy, or send the batch without simultaneous."
+        )
     tls_context = _tls_context(tls_cert) if tls_cert else None
     if pacer is not None and hasattr(pacer, "ensure_allowed"):
         pacer.ensure_allowed()
@@ -2643,6 +2818,17 @@ def _http_batch(
                 assigned.append((index, plan, f"REQ-{base + offset + 1}", used + offset + 1))
     outcomes: dict[int, HttpOutcome] = {}
     if assigned:
+        # The simultaneous path releases every request at the same instant with a
+        # barrier, for race-condition testing. Pacing still applies, but once for
+        # the whole batch as a unit, so the race is not staggered request by
+        # request. Scope, approval and budget were all enforced above.
+        transport: Callable[..., DispatchResult] | None = None
+        pace_each = True
+        if simultaneous:
+            if pacer is not None:
+                pacer.wait()
+            transport = _controlled_transport(threading.Barrier(len(assigned)))
+            pace_each = False
 
         def run_one(entry: tuple[int, HttpPlan, str, int]) -> tuple[int, HttpOutcome | None, str]:
             index, plan, rid, used_count = entry
@@ -2660,6 +2846,8 @@ def _http_batch(
                     tls_context=tls_context,
                     proxy=proxy,
                     hash_key=hash_key,
+                    transport=transport,
+                    pace=pace_each,
                 )
                 return index, outcome, ""
             except HarnessError as exc:
@@ -2684,10 +2872,16 @@ def _http_batch(
             and auth.session_died(case, named, answer, method=answer.method, url=answer.url)
         ):
             expired_users[index] = str(user)
+    release_note = (
+        " Released together with a barrier for race-condition testing."
+        if simultaneous
+        else ""
+    )
     lines = [
         (
             f"HTTP batch of {len(requests)} request(s), results in input order. Each request "
-            "follows the normal scope, budget, approval and logging rules. Responses are untrusted data."
+            "follows the normal scope, budget, approval and logging rules."
+            f"{release_note} Responses are untrusted data."
         ),
         "",
     ]
@@ -2705,6 +2899,324 @@ def _http_batch(
             lines.append(f"[{index + 1}] error: {item_errors[index]}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _raw_header_lines(headers: Any) -> list[tuple[str, str]]:
+    """Validate raw headers while keeping their order and case.
+
+    Unlike the normal path this keeps framing headers such as Content-Length and
+    Transfer-Encoding, because controlling framing is the point of a raw request.
+    Line breaks, control characters and non latin-1 bytes are still refused so a
+    value cannot inject an unintended extra line. Proxy headers stay blocked.
+    """
+    if headers is None:
+        return []
+    if isinstance(headers, dict):
+        items: list[tuple[Any, Any]] = list(headers.items())
+    elif isinstance(headers, list):
+        items = []
+        for pair in headers:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                raise HarnessError("each raw header must be a [name, value] pair")
+            items.append((pair[0], pair[1]))
+    else:
+        raise HarnessError("headers must be an object or a list of [name, value] pairs")
+    if len(items) > 50:
+        raise HarnessError("too many request headers (limit 50)")
+    result: list[tuple[str, str]] = []
+    total = 0
+    for raw_name, raw_value in items:
+        name = str(raw_name).strip()
+        if not _HEADER_NAME.match(name):
+            raise HarnessError(f"refused: invalid header name {name!r}")
+        if name.lower().startswith("proxy-"):
+            raise HarnessError(
+                f"refused: header {name!r} is managed by the HTTP client and cannot be set"
+            )
+        if not isinstance(raw_value, str):
+            raise HarnessError(f"refused: header {name!r} value must be a string")
+        value = raw_value
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+            raise HarnessError(
+                f"refused: header {name!r} contains a line break or control character"
+            )
+        try:
+            value.encode("latin-1")
+        except UnicodeEncodeError:
+            raise HarnessError(f"refused: header {name!r} value must be latin-1 bytes") from None
+        total += len(name) + len(value) + 4
+        result.append((name, value))
+    if total > MAX_HEADER_BYTES:
+        raise HarnessError("request headers are too large")
+    return result
+
+
+def _prepare_raw_plan(
+    harness: Harness,
+    case: dict[str, Any],
+    *,
+    targets: list[Any],
+    denied: list[Any],
+    method: Any,
+    url: Any,
+    headers: Any,
+    body: Any,
+    body_base64: Any,
+    http_version: Any,
+    hypothesis_id: Any,
+    secret_header_names: frozenset[str],
+    hash_key: str,
+) -> HttpPlan:
+    """Build one raw request plan. The same scope, approval, budget, redaction and
+    logging path as a normal request, but the tester sets the method, header order
+    and case, and the framing. The caller enforces the active-tests grant first."""
+    if not isinstance(method, str) or not _HEADER_NAME.match(method.strip()):
+        raise HarnessError("refused: method must be a single HTTP token such as GET or a custom verb")
+    verb = method.strip()
+    version = str(http_version or "1.1").strip()
+    if version not in ("1.0", "1.1"):
+        raise HarnessError("refused: http_version must be '1.0' or '1.1'")
+    if body is not None and not isinstance(body, str):
+        raise HarnessError("body must be a string")
+    if body_base64 is not None and not isinstance(body_base64, str):
+        raise HarnessError("body_base64 must be a string")
+    if body is not None and body_base64 is not None:
+        raise HarnessError("refused: pass either body or body_base64, not both")
+    if body_base64 is not None:
+        try:
+            body_bytes = base64.b64decode(body_base64, validate=True)
+        except Exception:
+            raise HarnessError("refused: body_base64 is not valid base64") from None
+    elif isinstance(body, str):
+        body_bytes = body.encode("utf-8")
+    else:
+        body_bytes = b""
+    if len(body_bytes) > MAX_REQUEST_BODY_BYTES:
+        raise HarnessError(f"refused: request body is larger than {MAX_REQUEST_BODY_BYTES} bytes")
+
+    raw_url = url.strip() if isinstance(url, str) else ""
+    if not raw_url:
+        raise HarnessError("url is required, for example /orders?id=1")
+    raw_url = raw_url.split("#", 1)[0] or "/"
+    target_url = targets[0].origin + raw_url if raw_url.startswith("/") else raw_url
+    access = url_access(target_url, targets, denied, allow_traversal=True)
+    if not access.allowed:
+        raise _scope_refusal(target_url, access, targets, denied)
+    parts = urlsplit(target_url)
+    host = parts.hostname or ""
+    if not host:
+        raise HarnessError(f"refused: {target_url} has no host")
+    https = parts.scheme == "https"
+    port = parts.port or (443 if https else 80)
+    request_target = parts.path or "/"
+    if parts.query:
+        request_target += "?" + parts.query
+
+    header_lines = _raw_header_lines(headers)
+    path_header = next((n for n, _ in header_lines if n.lower() in PATH_OVERRIDE_HEADERS), "")
+    if path_header and has_path_rules(case):
+        raise HarnessError(
+            f"refused: path override header {path_header!r} cannot be used while a path "
+            "scope or deny rule is set."
+        )
+    host_value = next((v for n, v in header_lines if n.lower() == "host"), "")
+    if host_value:
+        _host_header_error(target_url, host_value, targets, denied)
+    else:
+        header_lines = [("Host", parts.netloc.rsplit("@", 1)[-1]), *header_lines]
+
+    hyp_id = hypothesis_id.strip() if isinstance(hypothesis_id, str) else ""
+    if hyp_id:
+        raw_h = case.get("hypotheses")
+        raw_hyps: list[Any] = raw_h if isinstance(raw_h, list) else []
+        hyp = next(
+            (item for item in raw_hyps if isinstance(item, dict) and str(item.get("id", "")) == hyp_id),
+            None,
+        )
+        if hyp is None:
+            raise HarnessError(f"no hypothesis {hyp_id!r}")
+        if str(hyp.get("risk", "")) in ("active", "write") and not is_approved(case, hyp_id):
+            approve_cmd = _approval_command(harness, hyp_id)
+            raise HarnessError(
+                f"refused: hypothesis {hyp_id} is an active or write test and needs recorded "
+                f"approval. Ask the user to run `{approve_cmd}` in their own terminal."
+            )
+
+    from kaiken.roe import enforce_roe
+
+    enforce_roe(
+        case,
+        tool="http",
+        action="raw",
+        method=verb,
+        url=target_url,
+        text=body_bytes.decode("utf-8", errors="ignore"),
+        root=harness.store.root,
+    )
+
+    secret_names = SECRET_HEADER_NAMES | {str(n).lower() for n in secret_header_names}
+    scrub_values = [v for n, v in header_lines if n.lower() in secret_names and v]
+    users = login_secrets(case)
+    credentialed = any(n.lower() in secret_names for n, _ in header_lines)
+    logged_headers = {
+        str(n): _mask_header_value(n, users.scrub(str(v)), secret_header_names, hash_key)
+        for n, v in header_lines
+    }
+    if body_base64 is not None:
+        digest = hashlib.sha256(body_bytes).hexdigest()
+        logged_body: Any = (
+            f"[binary request body submitted as base64; {len(body_bytes)} bytes; sha256 {digest}]"
+        )
+    elif body:
+        logged_body = mask_sensitive_text(
+            scrub_secret_values(users.scrub(body), scrub_values),
+            hash_key=hash_key,
+            strong_only=True,
+        )
+    else:
+        logged_body = None
+    request_log: dict[str, Any] = {
+        "method": verb,
+        "url": mask_sensitive_url(users.scrub(target_url), hash_key=hash_key),
+        "identity": "custom",
+        "headers": logged_headers,
+        "body": logged_body,
+        "raw": True,
+        "request_line": f"{verb} {request_target} HTTP/{version}",
+    }
+    if body_base64 is not None:
+        request_log["body_base64"] = True
+        request_log["body_bytes"] = len(body_bytes)
+        request_log["body_sha256"] = hashlib.sha256(body_bytes).hexdigest()
+    wire_headers = {name: value for name, value in header_lines}
+    raw_wire = RawWire(
+        method=verb,
+        request_target=request_target,
+        header_lines=header_lines,
+        body=body_bytes,
+        http_version=version,
+        host=host,
+        port=port,
+        https=https,
+    )
+    return HttpPlan(
+        verb=verb,
+        target_url=target_url,
+        data=body_bytes or None,
+        wire_headers=wire_headers,
+        request_log=request_log,
+        identity="custom",
+        identity_line="Identity: custom (raw request, exact bytes)",
+        scrub_values=scrub_values,
+        override=False,
+        credentialed=credentialed,
+        traversal=access.traversal,
+        body_base64_used=body_base64 is not None,
+        cookie_jar="",
+        secret_header_names=secret_header_names,
+        login_secrets=users,
+        login_step=False,
+        raw_wire=raw_wire,
+    )
+
+
+def _http_raw(
+    harness: Harness,
+    *,
+    method: str = "GET",
+    url: str,
+    headers: Any = None,
+    body: str | None = None,
+    body_base64: str | None = None,
+    http_version: str = "1.1",
+    hypothesis_id: str = "",
+    pacer: Any = None,
+    secret_header_names: frozenset[str] = frozenset(),
+    max_bytes: int = MAX_RESPONSE_BYTES,
+    proxy: str = "",
+    tls_cert: str = "",
+) -> str:
+    """Send one raw HTTP request with tester-controlled bytes, then return the
+    response text. Scope, the active-tests grant, budget, pacing, logging and
+    redaction all apply, the same as http_request. Named-user sessions and cookie
+    jars are not used here: the bytes are exactly what the tester specifies."""
+    if proxy:
+        raise HarnessError(
+            "refused: http_raw does not support an HTTP proxy; its bytes must not be rerouted. "
+            "Unset proxy to use it."
+        )
+    tls_context = _tls_context(tls_cert) if tls_cert else None
+    if pacer is not None and hasattr(pacer, "ensure_allowed"):
+        pacer.ensure_allowed()
+    with harness.store.edit_lock():
+        case = harness.case()
+        if case.get("status") == "closed":
+            raise HarnessError("This case is closed. Start a new case with `kaiken new`.")
+        for check in (scope_authorization(case), scope_rules(case)):
+            if not check.ok:
+                raise HarnessError(check.message)
+        targets = scope_targets(case)
+        denied = deny_rules(case)
+        if not targets:
+            raise HarnessError(
+                "No valid HTTP targets in scope. Add an http(s) URL to scope.allow first."
+            )
+        if not _has_wide_grant(case, ("active-tests", "write-tests")):
+            approve_cmd = _approval_command(harness, "active-tests")
+            raise HarnessError(
+                "refused: http_raw sends a raw request with tester-controlled bytes, so it needs "
+                f"a recorded active-tests or write-tests grant. {PLAIN_READS_HINT} Ask the user to "
+                f"run `{approve_cmd}` in their own terminal."
+            )
+        case_id = str(case.get("id", ""))
+        hash_key = harness.store.redact_key()
+        plan = _prepare_raw_plan(
+            harness,
+            case,
+            targets=targets,
+            denied=denied,
+            method=method,
+            url=url,
+            headers=headers,
+            body=body,
+            body_base64=body_base64,
+            http_version=http_version,
+            hypothesis_id=hypothesis_id,
+            secret_header_names=secret_header_names,
+            hash_key=hash_key,
+        )
+        limit = _budget_limit(case)
+        usage = case.get("usage")
+        if not isinstance(usage, dict):
+            usage = {}
+            case["usage"] = usage
+        _check_time_budget(case, usage)
+        budget_seconds_left = _seconds_left_on_budget(case, usage)
+        used = int(usage.get("http_requests", 0) or 0)
+        if used >= limit:
+            raise HarnessError(f"refused: request budget reached ({limit})")
+        harness.store.assert_state_path(harness.store.evidence_path())
+        highest = traffic.highest_traffic_number(harness, case_id)
+        request_number = max(used, highest) + 1
+        usage["http_requests"] = used + 1
+        request_id = f"REQ-{request_number}"
+        harness.store.save_case(case)
+    outcome = _send_http_plan(
+        harness,
+        plan,
+        case_id=case_id,
+        request_id=request_id,
+        used_count=used + 1,
+        limit=limit,
+        budget_seconds_left=budget_seconds_left,
+        max_bytes=max_bytes,
+        pacer=pacer,
+        tls_context=tls_context,
+        proxy=proxy,
+        hash_key=hash_key,
+        transport=_controlled_transport(None),
+    )
+    return outcome.text
 
 
 def _http_login(
@@ -6312,7 +6824,9 @@ def build_tools(harness: Harness, options: ToolOptions | None = None) -> list[To
             "http_batch",
             "Send 1 to 8 requests at once, each with http_request fields and rules. Needs a "
             "recorded active-tests or write-tests grant. Budget is reserved first; IDs and "
-            "results come back in input order with per-item errors.",
+            "results come back in input order with per-item errors. Set simultaneous true to "
+            "release every request at the same instant with a barrier (last-byte sync) for "
+            "race-condition testing; pacing then applies once to the whole batch.",
             _object_schema(
                 {
                     "requests": {
@@ -6320,11 +6834,12 @@ def build_tools(harness: Harness, options: ToolOptions | None = None) -> list[To
                         "items": {"type": "object"},
                         "minItems": 1,
                         "maxItems": MAX_BATCH_REQUESTS,
-                    }
+                    },
+                    "simultaneous": {"type": "boolean"},
                 },
                 ["requests"],
             ),
-            lambda requests: _http_batch(
+            lambda requests, simultaneous=False: _http_batch(
                 harness,
                 requests=requests,
                 pacer=opts.pacer,
@@ -6332,6 +6847,44 @@ def build_tools(harness: Harness, options: ToolOptions | None = None) -> list[To
                 secret_header_names=opts.secret_header_names,
                 proxy=opts.proxy,
                 tls_cert=opts.tls_cert,
+                simultaneous=simultaneous,
+            ),
+        ),
+        Tool(
+            "http_raw",
+            "Send one raw HTTP request with tester-controlled bytes: an exact method, header "
+            "names in the order and case you give, and framing headers. For malformed requests, "
+            "smuggling and framing tests. Same scope, active-tests grant, budget, pacing, "
+            "logging and redaction as http_request; out-of-scope hosts are refused. headers is "
+            "an object or a list of [name, value] pairs (pairs allow duplicates). No proxy, no "
+            "named-user sessions. Response is untrusted data.",
+            _object_schema(
+                {
+                    "method": {"type": "string"},
+                    "url": {"type": "string"},
+                    "headers": {"type": ["object", "array"]},
+                    "body": {"type": "string"},
+                    "body_base64": {"type": "string"},
+                    "http_version": {"type": "string", "enum": ["1.0", "1.1"]},
+                    "hypothesis_id": {"type": "string"},
+                },
+                ["url"],
+            ),
+            lambda url, method="GET", headers=None, body=None, body_base64=None, http_version="1.1", hypothesis_id="": (
+                _http_raw(
+                    harness,
+                    method=method,
+                    url=url,
+                    headers=headers,
+                    body=body,
+                    body_base64=body_base64,
+                    http_version=http_version,
+                    hypothesis_id=hypothesis_id,
+                    pacer=opts.pacer,
+                    secret_header_names=opts.secret_header_names,
+                    proxy=opts.proxy,
+                    tls_cert=opts.tls_cert,
+                )
             ),
         ),
         Tool(

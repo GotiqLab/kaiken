@@ -83,6 +83,7 @@ incomplete instead of treating them as clean.
 | Save, list, show or run a proof script (attack and control) | `kaiken_proof_script` | `kaiken proof save NAME --file FILE`, `kaiken proof list`, `kaiken proof show P-1`, `kaiken proof run P-1` |
 | Retest the saved proof against the current app | `kaiken_retest` | `kaiken retest P-1 --revision REV --property "PROPERTY"` |
 | Import a HAR file into unified traffic (offline) | `kaiken_import_har` | `kaiken import-har FILE` |
+| Import an OpenAPI/Swagger or Postman file as surface leads (offline) | `kaiken_import_spec` | `kaiken import-spec FILE` |
 | Read the tool guide and security packs | `kaiken_skill` | `kaiken skills list`, `kaiken skills show NAME` |
 | Second check of a high or critical finding | `kaiken_verify` | `kaiken verify H-1 --model MODEL` |
 | Resolve a lead without proof | `kaiken_resolve` | `kaiken resolve ID --status not_reproduced` |
@@ -103,6 +104,7 @@ incomplete instead of treating them as clean.
 | Read or search a stored response body | `kaiken_http_body` | - |
 | Compare two recorded requests | `kaiken_http_diff` | - |
 | Send 1 to 8 HTTP requests concurrently (needs active-tests or write-tests) | `kaiken_http_batch` | - |
+| Send one raw HTTP request with exact bytes (needs active-tests or write-tests) | `kaiken_http_raw` | - |
 | Connect, send, receive or close a WebSocket | `kaiken_websocket` | - |
 | List or clear masked cookie jars | `kaiken_http_cookies` | - |
 | Log in a named user from `scope.identities` (private session) | `kaiken_http_login` | - |
