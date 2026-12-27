@@ -39,7 +39,7 @@ These are the main features of v0.8.0, and they are tested.
   for model-led prompt chaining, and `hybrid` (default) for both. `kaiken run`
   accepts the same `--approach`.
 - MCP server (`kaiken mcp`) so a coding agent can drive the same case and tools
-  through 56 MCP tools, including scope-checked HTTP tools, compact surface
+  through 57 MCP tools, including scope-checked HTTP tools, compact surface
   sweep and surface import/test tools, the scope-checked browser, the loopback
   callback listener, the read-only Docker sandbox, the skill pack guide, proof
   scripts, harness-run retest, HAR import, engine-proof checkers, hash-only

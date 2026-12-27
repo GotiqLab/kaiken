@@ -1639,6 +1639,28 @@ def build_server(
         return run(lambda: harness.import_spec(path, kind=kind, base_url=base_url))
 
     @mcp.tool(annotations=reads)
+    def kaiken_review_diff(diff_path: str) -> str:
+        """Review only the changed files and lines of a unified diff (git diff or a PR patch)
+        for routes and risky-call leads. Read-only: reads the diff file and the changed source
+        files, records nothing, and never runs the code. The shared file-safety rules refuse a
+        path that escapes the project root, names a secret file or is missing. Leads are where
+        to look, never proof."""
+
+        def work() -> str:
+            from kaiken import diffscan, sourcecode
+
+            parsed = diffscan.parse_unified_diff(diffscan.read_diff_file(diff_path))
+            result = sourcecode.review_diff_source(harness.store.root, parsed.files)
+            result["diff_files"] = parsed.file_count
+            result["diff_hunks"] = parsed.hunk_count
+            if parsed.truncated:
+                merged = list(result.get("truncated", [])) + list(parsed.truncated)
+                result["truncated"] = list(dict.fromkeys(merged))
+            return _json(result)
+
+        return run(work)
+
+    @mcp.tool(annotations=reads)
     def kaiken_skill(name: str = "") -> str:
         """Read-only. With no name, return the main 'Which tool, when' guide and the index of
         all built-in security packs. With a pack name, return that pack's text. Packs are notes;

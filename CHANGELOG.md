@@ -36,8 +36,17 @@ own alpha track.
     and `http_batch` gains a `simultaneous` option that releases every request on the
     wire at once for race-condition tests. Both keep the full scope, approval, budget,
     pacing and redaction path.
-- MCP now has 56 tools. The grouped tool list measures 54 tools / 50,134 chars ->
-  56 tools / 52,839 chars (+2,705, +5.4%). The own loop has 51 tools, or 56 with the
+  - `kaiken review-diff FILE` and `kaiken_review_diff` review only the changed files
+    and lines of a unified diff (a `git diff` or a PR patch) for routes and risky-call
+    leads, reusing the source reviewer and the file-safety rules. Read-only: nothing is
+    run and nothing is recorded.
+  - `kaiken scan --clone URL` clones a git repository into a throwaway checkout and
+    reviews its source, then deletes it. Only https, http, git and ssh URLs are allowed;
+    option-injection, the file and ext transports and bare local paths are refused; the
+    clone is shallow, runs no hooks, and the code is read as source, never executed.
+    The clone is a plain host fetch before the scan, not routed through the scope relay.
+- MCP now has 57 tools. The grouped tool list measures 54 tools / 50,134 chars ->
+  57 tools / 53,602 chars (+3,468, +6.9%). The own loop has 51 tools, or 56 with the
   five subagent helpers.
 - Kaiken is now on PyPI. Install with `uv tool install "kaiken[mcp]"` or
   `pip install "kaiken[mcp]"`. The GitHub install still works for a pinned tag or `main`.

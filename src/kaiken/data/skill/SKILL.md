@@ -111,6 +111,7 @@ incomplete instead of treating them as clean.
 | Compare a recorded owner request across named users (leads) | `kaiken_access_matrix` | - |
 | List routes and API paths in a site's JavaScript | `kaiken_js_routes` | - |
 | Scan local source for routes and risky-call leads (Lead, not proof) | `kaiken_source_routes` | `kaiken source PATH` |
+| Review only a unified diff's changed lines for routes and leads (read-only) | `kaiken_review_diff` | `kaiken review-diff DIFF` |
 | Crawl same-origin pages and forms (writes only found, needs approval) | `kaiken_crawl` | - |
 | Run passive checks over recorded traffic (Lead, not proof) | `kaiken_traffic_checks` | - |
 | Show API endpoint coverage | `kaiken_surface` | `kaiken surface` |

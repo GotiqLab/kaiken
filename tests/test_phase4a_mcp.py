@@ -83,6 +83,7 @@ NEW_TOOLS = {
     "kaiken_retest",
     "kaiken_import_har",
     "kaiken_import_spec",
+    "kaiken_review_diff",
     "kaiken_http_login",
     "kaiken_access_matrix",
     "kaiken_checker",
@@ -1122,11 +1123,11 @@ def test_mcp_tls_cert_reaches_http_tools_and_can_be_configured(tmp_path):
     asyncio.run(scenario())
 
 
-def test_mcp_tool_surface_is_56_with_grouped_toolbox(tmp_path):
+def test_mcp_tool_surface_is_57_with_grouped_toolbox(tmp_path):
     async def scenario() -> None:
         items = await _tools(build_server(tmp_path))
         names = {tool.name for tool in items}
-        assert len(items) == 56
+        assert len(items) == 57
         assert names == EXISTING_TOOLS | NEW_TOOLS
         by_name = {tool.name: tool for tool in items}
 
@@ -1374,8 +1375,8 @@ def test_mcp_tool_list_size_is_measured_and_bounded(tmp_path):
     if tools is None:
         tools = asyncio.run(server.list_tools())
     payload = json.dumps([tool.model_dump(mode="json", exclude_none=True) for tool in tools])
-    assert len(tools) == 56
-    assert len(payload) <= 54000, len(payload)
+    assert len(tools) == 57
+    assert len(payload) <= 55000, len(payload)
     assert len(INSTRUCTIONS) <= 700, len(INSTRUCTIONS)
     changelog = (Path(__file__).resolve().parents[1] / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "19,832" in changelog and "26,172" in changelog and "33,087" in changelog
@@ -1385,4 +1386,4 @@ def test_mcp_tool_list_size_is_measured_and_bounded(tmp_path):
     assert "52 tools" in changelog and "46,813" in changelog
     assert "53 tools" in changelog and "47,838" in changelog
     assert "54 tools" in changelog
-    assert "56 tools" in changelog and "52,839" in changelog
+    assert "57 tools" in changelog and "53,602" in changelog
