@@ -50,10 +50,10 @@ Every test is one **case** in your project. It moves through eight stages, and e
 | **Retest** | The old attack, at least two variations and a normal request run again. Only a retest Kaiken ran itself can be reported as fixed |
 | **Retro** | One lesson is written, then the case closes |
 
-- **57 MCP tools** for your agent: scoped requests, crawling, API maps, code-decided checks, retests and reports.
+- **58 MCP tools** for your agent: scoped requests, crawling, API maps, code-decided checks, retests and reports.
 - **56 skill packs** the agent loads when it needs them, from access control and injection to LLM and AI apps, MCP servers and cloud. `kaiken skills list` shows them.
 - **33 gate checks** you can read in [`gates.py`](src/kaiken/gates.py).
-- **Reports** in Markdown, HTML, JSON, CSV and SARIF.
+- **Reports** in Markdown, HTML, JSON, CSV, SARIF and PDF (PDF needs the `pdf` extra), each with an executive summary.
 
 It works in Claude Code, OpenCode, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf and any agent that reads SKILL.md files or speaks MCP. [All hosts and config files](docs/REFERENCE.md#use-it-from-any-agent).
 

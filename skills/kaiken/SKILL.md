@@ -84,6 +84,7 @@ incomplete instead of treating them as clean.
 | Retest the saved proof against the current app | `kaiken_retest` | `kaiken retest P-1 --revision REV --property "PROPERTY"` |
 | Import a HAR file into unified traffic (offline) | `kaiken_import_har` | `kaiken import-har FILE` |
 | Import an OpenAPI/Swagger or Postman file as surface leads (offline) | `kaiken_import_spec` | `kaiken import-spec FILE` |
+| Import nmap, nuclei or ffuf results as surface leads (offline) | `kaiken_import_scan` | `kaiken import-scan FILE` |
 | Read the tool guide and security packs | `kaiken_skill` | `kaiken skills list`, `kaiken skills show NAME` |
 | Second check of a high or critical finding | `kaiken_verify` | `kaiken verify H-1 --model MODEL` |
 | Resolve a lead without proof | `kaiken_resolve` | `kaiken resolve ID --status not_reproduced` |

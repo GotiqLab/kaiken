@@ -1638,6 +1638,14 @@ def build_server(
         leads, not proof."""
         return run(lambda: harness.import_spec(path, kind=kind, base_url=base_url))
 
+    @mcp.tool(annotations=records)
+    def kaiken_import_scan(path: str, kind: str = "auto") -> str:
+        """Import an nmap, nuclei or ffuf result file as surface leads. Sends nothing and runs
+        no scan. kind is auto, nmap, nuclei or ffuf. In-scope hosts and urls join the surface
+        ledger as leads; out-of-scope records are skipped. A nuclei severity is the tool's label,
+        not a Kaiken verdict. Imported records are leads, not proof."""
+        return run(lambda: harness.import_scan(path, kind=kind))
+
     @mcp.tool(annotations=reads)
     def kaiken_review_diff(diff_path: str) -> str:
         """Review only the changed files and lines of a unified diff (git diff or a PR patch)

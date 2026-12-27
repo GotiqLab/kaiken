@@ -45,8 +45,19 @@ own alpha track.
     option-injection, the file and ext transports and bare local paths are refused; the
     clone is shallow, runs no hooks, and the code is read as source, never executed.
     The clone is a plain host fetch before the scan, not routed through the scope relay.
-- MCP now has 57 tools. The grouped tool list measures 54 tools / 50,134 chars ->
-  57 tools / 53,602 chars (+3,468, +6.9%). The own loop has 51 tools, or 56 with the
+  - `kaiken import-scan FILE` and `kaiken_import_scan` import an nmap (XML or greppable),
+    nuclei (JSON or JSONL) or ffuf (JSON) result file as surface leads. Parsed offline,
+    nothing is sent. XML entity and external-DTD declarations are refused (no XXE, no
+    billion laughs). In-scope hosts and urls become leads; out-of-scope records and a
+    nuclei severity stay the tool's own labels, never a Kaiken verdict.
+  - Reports gain an executive summary at the top (target, run date, proven findings by
+    severity, proven vs leads, posture), shared by the Markdown, HTML and PDF renderers
+    so they never drift. A finding can carry a suggested fix as a unified diff, shown as
+    a diff block and clearly marked unverified; it is never run or applied.
+  - PDF report export: `kaiken export --format pdf -o report.pdf` (needs the `pdf`
+    extra, which installs reportlab). Secret masking applies field by field in the PDF.
+- MCP now has 58 tools. The grouped tool list measures 54 tools / 50,134 chars ->
+  58 tools / 54,377 chars (+4,243, +8.5%). The own loop has 51 tools, or 56 with the
   five subagent helpers.
 - Kaiken is now on PyPI. Install with `uv tool install "kaiken[mcp]"` or
   `pip install "kaiken[mcp]"`. The GitHub install still works for a pinned tag or `main`.
