@@ -2356,6 +2356,95 @@ class Harness:
         message += " Imported endpoints are leads, not proof. Sends nothing."
         return message
 
+    def import_scan(self, path: str, *, kind: str = "auto") -> str:
+        """Import an nmap, nuclei or ffuf result file as surface leads.
+
+        The file is parsed offline. Nothing is sent, and no scan is run. Every
+        imported record is a lead, never proof, and a nuclei severity is the
+        tool's own label, not a Kaiken verdict. Records outside the recorded
+        scope are skipped here, so only in-scope hosts and urls are stored.
+        """
+        from kaiken import importscan
+        from kaiken.scope import deny_rules, in_scope, scope_targets
+
+        if not isinstance(path, str) or not path.strip():
+            raise HarnessError("path is required")
+        resolved = Path(path.strip()).expanduser()
+        if not resolved.is_absolute():
+            resolved = self.store.root / resolved
+        scan = importscan.parse_scan(str(resolved), kind=kind)
+
+        case = self.case()
+        if case.get("status") == "closed":
+            raise HarnessError("This case is closed. Start a new case with `kaiken new`.")
+        targets, denied = scope_targets(case), deny_rules(case)
+
+        in_scope_records: list[dict[str, Any]] = []
+        out_of_scope = 0
+        for record in scan.records:
+            urls: list[str] = []
+            if record.get("url"):
+                urls.append(str(record["url"]))
+            elif record.get("host"):
+                host = str(record["host"])
+                urls.extend([f"https://{host}", f"http://{host}"])
+            if urls and any(in_scope(url, targets, denied) for url in urls):
+                in_scope_records.append(record)
+            else:
+                out_of_scope += 1
+
+        added = self.record_scan_leads(scan.tool, in_scope_records)
+        message = (
+            f"Imported {scan.tool} scan {resolved.name}: {len(scan.records)} record(s) parsed, "
+            f"{len(in_scope_records)} in scope, {added} added to the surface ledger as leads."
+        )
+        if not scan.records and scan.reason:
+            message += f" {scan.reason}"
+        elif scan.records and not in_scope_records:
+            message += " Parsed records are outside the recorded scope or denied."
+        if out_of_scope:
+            message += f" {out_of_scope} record(s) skipped as out of scope."
+        if scan.skipped:
+            message += f" {scan.skipped} malformed entr(ies) skipped."
+        if scan.dropped:
+            message += f" {scan.dropped} not recorded (the record cap dropped them)."
+        message += " Imported records are leads, not proof. Sends nothing."
+        return message
+
+    @_locked
+    def record_scan_leads(self, tool: str, records: list[dict[str, Any]]) -> int:
+        """Store recon-scan records as unproven surface leads, deduped by host and url."""
+        case = self._editable_case()
+        _surface, stored_leads, _runs = self._surface_lists(case)
+        known = {self._lead_key(item) for item in stored_leads if isinstance(item, dict)}
+        added = 0
+        for record in records:
+            lead = {
+                "kind": "scan",
+                "tool": str(tool or "scan"),
+                "scan_kind": record.get("kind"),
+                "host": record.get("host"),
+                "port": record.get("port"),
+                "url": record.get("url"),
+                "method": record.get("method"),
+                "service": record.get("service"),
+                "severity": record.get("severity"),
+                "detail": str(record.get("detail") or "")[:MAX_REASON_CHARS],
+                "label": SURFACE_LEAD_LABEL,
+            }
+            key = self._lead_key(lead)
+            if key in known:
+                continue
+            if len(stored_leads) >= MAX_SURFACE_LEADS:
+                break
+            stored_leads.append(lead)
+            known.add(key)
+            added += 1
+        if added:
+            self.store.append_audit(case, "scan_import", f"{tool}: {added} lead(s)")
+            self.store.save_case(case)
+        return added
+
     # ---- API surface ---------------------------------------------------
 
     def surface_summary(self) -> dict[str, Any]:
@@ -2693,6 +2782,9 @@ class Harness:
             lead.get("line"),
             str(lead.get("pattern") or lead.get("rule") or ""),
             str(lead.get("package") or ""),
+            str(lead.get("url") or ""),
+            str(lead.get("host") or ""),
+            lead.get("port"),
             str(lead.get("detail") or ""),
         )
 
@@ -3418,11 +3510,21 @@ class Harness:
         return self.close(reason)
 
     def export(self, out: str | Path, fmt: str = "md") -> Path:
-        from kaiken.report import export_content
+        from kaiken.report import export_bytes, export_content
 
         target = Path(out)
         if not target.is_absolute():
             target = self.store.root / target
+        if fmt == "pdf":
+            # PDF is binary, so it bypasses the string-only canary guard. Secret
+            # masking still applies, inside render_pdf, field by field.
+            with self.store.edit_lock():
+                case = self.case()
+                data = export_bytes(case, fmt)
+                with contextlib.suppress(OSError):
+                    self.store.save_case(case)
+            Store._atomic_write_bytes(target, data)
+            return target
         with self.store.edit_lock():
             case = self.case()
             content = export_content(case, fmt)
