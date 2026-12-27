@@ -36,7 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Kaiken scan
-        uses: GotiqLab/kaiken/.github/actions/kaiken-scan@v0.8.0
+        # The kaiken-scan action landed after the v0.8.0 tag, so pin the action
+        # ref to a commit that includes it (or to a newer release tag once one
+        # ships). The `version` input below is the kaiken release installed by pip.
+        uses: GotiqLab/kaiken/.github/actions/kaiken-scan@a75da3c
         with:
           version: v0.8.0
           authorized-by: "Platform Security"
