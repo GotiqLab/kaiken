@@ -120,6 +120,22 @@ def _call(
         return subprocess.CompletedProcess(args, 124, "", f"command timed out after {timeout}s")
 
 
+def _force_rmtree(path: str) -> None:
+    """Remove a tree whose entries may be read-only.
+
+    The mask folder marks its empty file and dir read-only on purpose. On POSIX the
+    parent dir still governs deletion, but Windows refuses to delete a read-only
+    entry, so clear the attribute on every entry first, then remove.
+    """
+    for root, dirs, files in os.walk(path):
+        for name in dirs + files:
+            with contextlib.suppress(OSError):
+                os.chmod(os.path.join(root, name), 0o700)
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o700)
+    shutil.rmtree(path, ignore_errors=True)
+
+
 def docker_available() -> tuple[bool, str]:
     if shutil.which("docker") is None:
         return False, "docker command not found on PATH"
@@ -373,7 +389,7 @@ class DockerSandbox:
         self.container_name = ""
         self._plan = None
         if self._mask_root:
-            shutil.rmtree(self._mask_root, ignore_errors=True)
+            _force_rmtree(self._mask_root)
             self._mask_root = ""
 
     # ---- commands ------------------------------------------------------
