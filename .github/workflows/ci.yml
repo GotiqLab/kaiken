@@ -11,6 +11,10 @@ permissions:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    # macOS hosted runners are often not acquired ("job was not acquired by Runner
+    # of type hosted"), which would red the whole run. Mark only macOS non-blocking
+    # so it still gives signal when a runner is free but never blocks when it is not.
+    continue-on-error: ${{ matrix.experimental || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +26,7 @@ jobs:
             python-version: "3.12"
           - os: macos-latest
             python-version: "3.12"
+            experimental: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
