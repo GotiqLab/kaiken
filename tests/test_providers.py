@@ -148,7 +148,7 @@ def test_anthropic_turns_and_tool_result_blocks(model_server):
     assert request["path"] == "/v1/messages"
     assert request["headers"]["x-api-key"] == "test-key"
     assert request["headers"]["anthropic-version"] == "2023-06-01"
-    assert request["body"]["system"] == "System text"
+    assert request["body"]["system"][0]["text"] == "System text"
     assert request["body"]["messages"] == [{"role": "user", "content": "Hello"}]
     assert request["body"]["tools"][0]["input_schema"] == TOOLS[0]["parameters"]
 

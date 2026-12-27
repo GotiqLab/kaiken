@@ -10,9 +10,18 @@ Price file (optional, user-edited JSON):
 
 The first readable file wins: ``KAIKEN_PRICES_FILE``, the project's
 ``.kaiken/prices.json``, then the user config (``~/.config/kaiken/prices.json``). A
-model missing from the file has no price: its cost is reported as unknown and a
-cap cannot be enforced, so a cap with an unknown model is refused up front. The
-cost of a call is known only after it, so the last call can go a little over the cap.
+model missing from the file falls back to a small built-in default price table
+(see ``_DEFAULT_PRICES``), so a dollar cost shows without any price file. The
+user's file always overrides the built-in figure for the same model. A model in
+neither still has no price: its cost is reported as unknown and a cap cannot be
+enforced, so a cap with an unknown model is refused up front. The cost of a call
+is known only after it, so the last call can go a little over the cap.
+
+Prompt caching: Anthropic reports input_tokens (uncached), cache_creation_input_tokens
+(written to cache, about 1.25x the input rate) and cache_read_input_tokens (read
+from cache, about 0.1x the input rate). OpenAI reports prompt_tokens (already
+including cached tokens) and prompt_tokens_details.cached_tokens (a cheaper read).
+cost_of_usage prices each of these so the reported cost reflects caching.
 
 Model settings (optional, ``.kaiken/models.json``, ``~/.config/kaiken/models.json``
 or ``KAIKEN_MODELS_FILE``):
@@ -37,11 +46,75 @@ MODELS_ENV = "KAIKEN_MODELS_FILE"
 HELPER_CAP_FRACTION = 0.9
 DEFAULT_REST_MINUTES = 5.0
 
+# Prompt-caching price multipliers, relative to a model's base input rate.
+# Anthropic ephemeral (5 minute) cache: a write costs about 1.25x the input rate,
+# a read about 0.1x. OpenAI auto-caches input and bills a cached read at about
+# half the input rate. These are approximate public ratios; see PRICES_UPDATED.
+ANTHROPIC_CACHE_WRITE_MULTIPLIER = 1.25
+ANTHROPIC_CACHE_READ_MULTIPLIER = 0.1
+OPENAI_CACHE_READ_MULTIPLIER = 0.5
+
 
 @dataclass(frozen=True)
 class Price:
     input_per_million: float
     output_per_million: float
+
+
+# Built-in default prices in USD per million tokens (input, output). These are
+# approximate public list prices as of PRICES_UPDATED, offered so a dollar cost
+# shows without a price file. They can drift and are not guaranteed accurate; a
+# user's price file always overrides the figure for the same model. A model in
+# neither the file nor this table keeps the old behavior: no dollar figure.
+PRICES_UPDATED = "2026-12-27"
+_DEFAULT_PRICES: dict[str, Price] = {
+    # Anthropic Claude (opus / sonnet / haiku families).
+    "claude-opus-5-5": Price(5.0, 25.0),
+    "claude-opus-5": Price(5.0, 25.0),
+    "claude-opus-4-8": Price(5.0, 25.0),
+    "claude-opus-4-7": Price(5.0, 25.0),
+    "claude-opus-4-6": Price(5.0, 25.0),
+    "claude-opus-4-5": Price(5.0, 25.0),
+    "claude-opus-4-1": Price(15.0, 75.0),
+    "claude-opus-4": Price(15.0, 75.0),
+    "claude-3-opus": Price(15.0, 75.0),
+    "claude-sonnet-5": Price(3.0, 15.0),
+    "claude-sonnet-4-6": Price(3.0, 15.0),
+    "claude-sonnet-4-5": Price(3.0, 15.0),
+    "claude-sonnet-4": Price(3.0, 15.0),
+    "claude-3-7-sonnet": Price(3.0, 15.0),
+    "claude-3-5-sonnet": Price(3.0, 15.0),
+    "claude-haiku-4-5": Price(1.0, 5.0),
+    "claude-3-5-haiku": Price(0.8, 4.0),
+    "claude-3-haiku": Price(0.25, 1.25),
+    # OpenAI GPT families.
+    "gpt-5-nano": Price(0.05, 0.4),
+    "gpt-5-mini": Price(0.25, 2.0),
+    "gpt-5": Price(1.25, 10.0),
+    "gpt-4.1-nano": Price(0.1, 0.4),
+    "gpt-4.1-mini": Price(0.4, 1.6),
+    "gpt-4.1": Price(2.0, 8.0),
+    "gpt-4o-mini": Price(0.15, 0.6),
+    "gpt-4o": Price(2.5, 10.0),
+}
+
+
+def _default_price(model: str) -> Price | None:
+    """Best built-in default for a model id, matched by its longest family prefix.
+
+    A dated or suffixed id such as ``claude-opus-4-5-20251101`` matches the
+    ``claude-opus-4-5`` family. The longest matching key wins, so a specific
+    family beats a shorter one. An id in no family returns None.
+    """
+    name = model.strip().lower()
+    if "/" in name:  # drop a provider prefix like "anthropic/" or "openrouter/..."
+        name = name.rsplit("/", 1)[-1]
+    best_key: str | None = None
+    for key in _DEFAULT_PRICES:
+        matches = name == key or name.startswith(key + "-")
+        if matches and (best_key is None or len(key) > len(best_key)):
+            best_key = key
+    return _DEFAULT_PRICES[best_key] if best_key is not None else None
 
 
 def _user_config_file(name: str) -> Path | None:
@@ -107,21 +180,66 @@ class PriceBook:
         return book
 
     def price(self, model: str) -> Price | None:
-        return self.models.get(model)
+        """Price for a model: the user's file first, then the built-in defaults."""
+        found = self.models.get(model)
+        if found is not None:
+            return found
+        return _default_price(model)
+
+
+def _non_negative(value: Any) -> float:
+    try:
+        number = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return number if number > 0 else 0.0
+
+
+def _openai_cached_tokens(usage: dict[str, Any]) -> float:
+    """Cached input tokens from an OpenAI usage dict (a subset of prompt_tokens)."""
+    details = usage.get("prompt_tokens_details")
+    if isinstance(details, dict):
+        return _non_negative(details.get("cached_tokens"))
+    return 0.0
 
 
 def cost_of_usage(usage: dict[str, Any], price: Price) -> float:
-    """Dollar cost of one call from its usage counts."""
-    input_tokens = usage.get("input_tokens")
-    if input_tokens is None:
-        input_tokens = usage.get("prompt_tokens", 0)
+    """Dollar cost of one call from its usage counts, including prompt caching.
+
+    Anthropic reports input_tokens (uncached, after the last cache breakpoint),
+    cache_creation_input_tokens (written to cache) and cache_read_input_tokens
+    (read from cache), each priced off the input rate. OpenAI reports prompt_tokens
+    (which already includes any cached tokens) and prompt_tokens_details.cached_tokens
+    (the cheaper cached read). A usage dict with no cache fields prices exactly as
+    before, so plain input/output counts are unchanged.
+    """
+    in_rate = price.input_per_million
+    out_rate = price.output_per_million
+
     output_tokens = usage.get("output_tokens")
     if output_tokens is None:
         output_tokens = usage.get("completion_tokens", 0)
-    cached = usage.get("cache_read_input_tokens", 0)
-    total_in = max(0.0, float(input_tokens or 0)) + max(0.0, float(cached or 0))
-    total_out = max(0.0, float(output_tokens or 0))
-    return (total_in * price.input_per_million + total_out * price.output_per_million) / 1_000_000
+    out = _non_negative(output_tokens)
+
+    cache_write = _non_negative(usage.get("cache_creation_input_tokens"))
+    raw_input = usage.get("input_tokens")
+    if raw_input is not None:
+        # Anthropic shape: input_tokens excludes cache-write and cache-read tokens.
+        base_in = _non_negative(raw_input)
+        cache_read = _non_negative(usage.get("cache_read_input_tokens"))
+        input_units = (
+            base_in
+            + cache_write * ANTHROPIC_CACHE_WRITE_MULTIPLIER
+            + cache_read * ANTHROPIC_CACHE_READ_MULTIPLIER
+        )
+    else:
+        # OpenAI shape: prompt_tokens already includes cached_tokens, so discount
+        # the cached part instead of adding it a second time.
+        prompt = _non_negative(usage.get("prompt_tokens"))
+        cached = min(_openai_cached_tokens(usage), prompt)
+        input_units = (prompt - cached) + cached * OPENAI_CACHE_READ_MULTIPLIER
+
+    return (input_units * in_rate + out * out_rate) / 1_000_000
 
 
 class CostTracker:
@@ -187,7 +305,10 @@ class CostTracker:
 
     def summary(self) -> dict[str, Any]:
         known = not self.unknown_models
-        note = "cost in USD from the editable price file"
+        note = (
+            "cost in USD from the price file and Kaiken's built-in default prices "
+            "(approximate; the price file overrides them)"
+        )
         if not known:
             note = (
                 "cost is unknown for model(s) with no price: "

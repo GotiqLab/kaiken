@@ -436,6 +436,9 @@ _ANTHROPIC_THINKING_BUDGET = {
     "max": 24576,
 }
 _ANTHROPIC_ANSWER_RESERVE = 4096
+# Marks a static prefix cacheable. Anthropic reuses it on later turns at the
+# cheaper cache-read rate; an endpoint without prompt caching ignores the key.
+_ANTHROPIC_CACHE_CONTROL = {"type": "ephemeral"}
 
 
 class AnthropicProvider(Provider):
@@ -543,16 +546,30 @@ class AnthropicProvider(Provider):
             if refresh_text:
                 self._append_context_refresh(refresh_text)
         thinking, max_tokens = self._thinking_config()
+        # Cache the static prefix so later turns reuse it at the cheaper
+        # cache-read rate. Prompt caching is marked on content blocks (the tool
+        # list and the system prompt), which the standard Messages endpoint
+        # supports; an endpoint without caching ignores the marker. The system
+        # string is wrapped in a one-block array only to carry the marker.
+        system_field: Any = self.system
+        if self.system:
+            system_field = [
+                {
+                    "type": "text",
+                    "text": self.system,
+                    "cache_control": dict(_ANTHROPIC_CACHE_CONTROL),
+                }
+            ]
         body: dict[str, Any] = {
             "model": self.model,
             "max_tokens": max_tokens,
-            "system": self.system,
+            "system": system_field,
             "messages": self.messages,
         }
         if thinking is not None:
             body["thinking"] = thinking
         if tools:
-            body["tools"] = [
+            tool_defs: list[dict[str, Any]] = [
                 {
                     "name": tool["name"],
                     "description": tool["description"],
@@ -560,6 +577,11 @@ class AnthropicProvider(Provider):
                 }
                 for tool in tools
             ]
+            # A cache_control marker on the last tool caches every tool before it.
+            # Additive: the tool shape is otherwise unchanged and an endpoint without
+            # prompt caching ignores the key.
+            tool_defs[-1] = {**tool_defs[-1], "cache_control": dict(_ANTHROPIC_CACHE_CONTROL)}
+            body["tools"] = tool_defs
         headers = {
             "x-api-key": self.api_key,
             "anthropic-version": "2023-06-01",
