@@ -166,6 +166,42 @@ def resolve_project_file(
     return resolved
 
 
+def sensitive_paths(root: Path) -> tuple[list[str], list[str]]:
+    """Find secret-like files and secret folders under root, for masking.
+
+    Returns (files, dirs) as POSIX paths relative to root. Links are never
+    followed. Secret folders such as .ssh or .aws are returned whole and not
+    descended into. Build and cache folders are ignored. The project's own
+    .git is left mounted so git still works inside the sandbox; it is not
+    returned here.
+    """
+    base = Path(root).resolve()
+    files: list[str] = []
+    dirs: list[str] = []
+    for current, subdirs, names in os.walk(base):
+        current_path = Path(current)
+        keep: list[str] = []
+        for name in sorted(subdirs):
+            path = current_path / name
+            if is_link(path):
+                continue
+            if name in SENSITIVE_DIRS:
+                dirs.append(path.relative_to(base).as_posix())
+                continue
+            if name in SKIP_DIRS:
+                continue
+            keep.append(name)
+        subdirs[:] = keep
+        for name in sorted(names):
+            path = current_path / name
+            if is_link(path):
+                continue
+            rel = path.relative_to(base)
+            if is_sensitive(rel):
+                files.append(rel.as_posix())
+    return files, dirs
+
+
 def walk_project_files(root: Path, start: Path) -> list[Path]:
     """Deterministic walk that never follows links and skips blocked folders."""
     files: list[Path] = []

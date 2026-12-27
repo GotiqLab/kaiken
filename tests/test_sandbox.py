@@ -475,3 +475,44 @@ def test_sandbox_restarts_container_when_shell_network_approval_changes(tmp_path
     assert FakeEgress.instances[0].running is False
     assert len(FakeEgress.instances) == 1
     sandbox.close()
+
+
+def test_sandbox_masks_secret_files_and_dirs(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("SECRET=1")
+    (tmp_path / ".env.local").write_text("SECRET=2")
+    (tmp_path / ".env.example").write_text("SECRET=")
+    (tmp_path / "app.py").write_text("print(1)")
+    aws = tmp_path / ".aws"
+    aws.mkdir()
+    (aws / "credentials").write_text("key")
+
+    docker = FakeDocker(tmp_path)
+    docker.install(monkeypatch)
+    sandbox = sb.DockerSandbox(tmp_path)
+    sandbox.start()
+
+    run = next(c for c in docker.calls if c[:2] == ["docker", "run"])
+    joined = " ".join(run)
+    assert ":/workspace/.env:ro" in joined
+    assert ":/workspace/.env.local:ro" in joined
+    assert ":/workspace/.aws:ro" in joined
+    # A .env.example template holds no real secrets, so it is not masked.
+    assert "/workspace/.env.example:ro" not in joined
+    assert "/workspace/app.py:ro" not in joined
+
+    mask_root = sandbox._mask_root
+    assert mask_root and Path(mask_root).exists()
+    sandbox.close()
+    assert not Path(mask_root).exists()
+
+
+def test_sandbox_no_mask_mounts_without_secret_files(tmp_path, monkeypatch):
+    (tmp_path / "app.py").write_text("print(1)")
+    docker = FakeDocker(tmp_path)
+    docker.install(monkeypatch)
+    sandbox = sb.DockerSandbox(tmp_path)
+    sandbox.start()
+    run = next(c for c in docker.calls if c[:2] == ["docker", "run"])
+    assert "/workspace/.env" not in " ".join(run)
+    assert sandbox._mask_root == ""
+    sandbox.close()

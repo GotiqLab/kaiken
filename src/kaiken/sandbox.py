@@ -18,6 +18,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 from collections.abc import Callable
@@ -37,9 +38,13 @@ from kaiken.egress import (
     relay_command,
 )
 from kaiken.errors import HarnessError
+from kaiken.filesafety import sensitive_paths
 from kaiken.store import STATE_DIR
 
 DEFAULT_IMAGE = "kaiken-sandbox:latest"
+# Most repos have only a handful of secret files; cap the mask mounts so an odd
+# tree cannot build an unbounded docker command.
+SECRET_MASK_LIMIT = 500
 IMAGE_VERSION = "6"  # must match the label in data/sandbox/Dockerfile
 OUTDATED_NOTE = (
     "The image was built by an older Kaiken and lacks current sandbox tools and offline data. "
@@ -186,8 +191,39 @@ class DockerSandbox:
         self.container_name = ""
         self._egress: SandboxEgress | None = None
         self._plan: RoutePlan | None = None
+        self._mask_root = ""
 
     # ---- lifecycle -----------------------------------------------------
+
+    def _secret_mask_mounts(self) -> list[str]:
+        """Read-only mask mounts that hide secret files and folders in /workspace.
+
+        The whole project is mounted at /workspace, so without this the sandbox
+        shell could read .env files, private keys and credential folders that
+        the agent's own file tools already refuse. Each secret path is covered
+        by an empty read-only mount, so its real contents never reach the
+        container. The empties live in a temp folder removed when the sandbox
+        closes.
+        """
+        files, dirs = sensitive_paths(self.root)
+        if not files and not dirs:
+            return []
+        mask_root = Path(tempfile.mkdtemp(prefix="kaiken-mask-"))
+        self._mask_root = str(mask_root)
+        empty_file = mask_root / "empty"
+        empty_file.write_text("")
+        empty_dir = mask_root / "dir"
+        empty_dir.mkdir()
+        # Readable by any container user id, whatever uid the project maps to.
+        mask_root.chmod(0o755)
+        empty_file.chmod(0o444)
+        empty_dir.chmod(0o555)
+        args: list[str] = []
+        for rel in files[:SECRET_MASK_LIMIT]:
+            args += ["-v", f"{empty_file}:/workspace/{rel}:ro"]
+        for rel in dirs[:SECRET_MASK_LIMIT]:
+            args += ["-v", f"{empty_dir}:/workspace/{rel}:ro"]
+        return args
 
     def ensure_image(self) -> None:
         if image_exists(self.image):
@@ -233,6 +269,7 @@ class DockerSandbox:
             mount,
             "-w",
             "/workspace",
+            *self._secret_mask_mounts(),
         ]
         if self.open_egress:
             approved = getattr(self.policy, "approved", None)
@@ -335,6 +372,9 @@ class DockerSandbox:
         self.container_id = ""
         self.container_name = ""
         self._plan = None
+        if self._mask_root:
+            shutil.rmtree(self._mask_root, ignore_errors=True)
+            self._mask_root = ""
 
     # ---- commands ------------------------------------------------------
 
