@@ -56,6 +56,15 @@ own alpha track.
     a diff block and clearly marked unverified; it is never run or applied.
   - PDF report export: `kaiken export --format pdf -o report.pdf` (needs the `pdf`
     extra, which installs reportlab). Secret masking applies field by field in the PDF.
+  - `kaiken watch [RUN_ID]` opens a read-only local web page that shows a run's live
+    state (status, recent events, findings and leads) and refreshes every two seconds.
+    It binds a loopback address only, checks each request's Host header, renders every
+    value as text (never HTML), masks secrets and bounds the output. It cannot change
+    the run.
+  - Opt-in memory across runs. `kaiken run --memory` recalls notes you saved on the
+    same target in earlier runs; `kaiken memory add/list/clear` manages them. Notes are
+    per target, masked for secrets when saved, wrapped as untrusted data when recalled,
+    and bounded. Nothing is recalled unless you pass `--memory`.
 - MCP now has 58 tools. The grouped tool list measures 54 tools / 50,134 chars ->
   58 tools / 54,377 chars (+4,243, +8.5%). The own loop has 51 tools, or 56 with the
   five subagent helpers.

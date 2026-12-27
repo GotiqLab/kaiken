@@ -35,8 +35,15 @@ kaiken run ──> loop.py ──tools──┐               │          ├�
 | `filesafety.py` | Shared file rules: refuses secret files, skipped folders and symlinks for the file tools, source scans and code evidence. |
 | `untrusted.py` | Wraps text from the target in markers with a random id, so it cannot pose as Kaiken instructions. |
 | `errors.py` | `HarnessError`, the error type that people and agents can act on. |
-| `cli.py` | The `kaiken` command line: case commands, `run`, `scan`, `setup`, `doctor`, `runs`, `sandbox`, `skills`, `install`, `export`, `surface`, `proof`, `retest`, `verify`, `source`, `review-diff`, `import-har`, `import-spec`, `import-scan`, `preflight`, `known`, `mcp`. |
+| `cli.py` | The `kaiken` command line: case commands, `run`, `scan`, `setup`, `doctor`, `runs`, `sandbox`, `skills`, `install`, `export`, `surface`, `proof`, `retest`, `verify`, `source`, `review-diff`, `import-har`, `import-spec`, `import-scan`, `preflight`, `watch`, `memory`, `known`, `mcp`. |
 | `mcp_server.py` | MCP server with 58 tools for host agents. |
+| `runviewer.py` | Read-only localhost web page that shows one run's live state. Masked and bounded, binds a loopback address only, renders text only. |
+| `memory.py` | Opt-in per-target notes carried across runs. Masked at write, wrapped as untrusted on recall, bounded and per-target. |
+| `importscan.py` | Offline parse of nmap, nuclei and ffuf result files into surface leads. Refuses XML entity and external-DTD declarations. |
+| `pdfreport.py` | Renders a case as a PDF report with reportlab. Lazy import behind the `pdf` extra. Every field masked. |
+| `diffscan.py` | Parses a unified diff into changed files and their changed line ranges, for `review-diff`. |
+| `clone.py` | Validated, hardened git clone of an untrusted repo URL for `scan --clone`. |
+| `preflight.py` | Checks the provider key and model answer and that the model does not refuse authorized security work. |
 | `install.py` | Writes the skill file and project-scoped MCP config for supported hosts. |
 | `setup.py` | One-command non-interactive setup: create the first case if none exists and connect detected hosts, reusing the installer. Idempotent and non-destructive. |
 | `doctor.py` | Read-only offline health check: Python, case, provider env, MCP extra, Docker, browser, host configs and git hygiene. Also holds the pre-scan target answer check. Returns pass, warn or fail with fix hints. |
