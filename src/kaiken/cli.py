@@ -41,6 +41,7 @@ from kaiken.scan import (
     build_scan_plan,
     create_scan_case,
     has_findings,
+    load_identities,
     plan_task,
     resolve_header_env,
 )
@@ -687,6 +688,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="HEADER=ENV_VAR",
         help="attach HEADER to in-scope requests, reading its value from ENV_VAR "
         "(repeatable; the value never lands in the case, logs or output)",
+    )
+    p.add_argument(
+        "--identity-file",
+        default="",
+        metavar="PATH",
+        help="JSON file of named users and their login recipe for scope.identities "
+        "(a login submits a form, so it needs --allow-write; field values stay in env vars)",
     )
     p.add_argument("--instruction", default="", help="extra instruction from the operator")
     p.add_argument(
@@ -1793,6 +1801,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         # Resolve auth headers from the environment before any case or run is created, so a
         # bad pair or a missing env var fails first and no secret value is ever constructed later.
         default_headers, secret_header_names = resolve_header_env(args.header_env)
+        identities = load_identities(getattr(args, "identity_file", "") or "")
         if args.open_egress and not args.allow_shell_network:
             raise HarnessError(
                 "--open-egress needs the shell-network approval. Add --allow-shell-network to "
@@ -1822,6 +1831,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             workspace_write=args.workspace_write,
             sandbox_enabled=not args.no_sandbox,
             auth_header_names=list(default_headers),
+            identities=identities,
         )
     except HarnessError as exc:
         # Everything above only reads the command line, so this is a usage error.

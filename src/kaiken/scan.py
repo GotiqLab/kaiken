@@ -109,6 +109,7 @@ class ScanPlan:
     extra_task: str = ""
     auth_header_names: list[str] = field(default_factory=list)
     allow_shell_network: bool = False
+    identities: list[dict] = field(default_factory=list)
 
 
 def _is_url(value: str) -> bool:
@@ -172,6 +173,42 @@ def load_targets(targets: list[str] | None, target_lists: list[str] | None) -> l
     return normalized
 
 
+def load_identities(identity_file: str | None) -> list[dict]:
+    """Read a JSON identity file into the scope.identities list run and MCP already use.
+
+    The file holds one or more named users and their login recipe. Field values
+    name environment variables, never raw secrets, exactly as scope.identities
+    already requires, so the same login path is reused with no new storage of
+    passwords. The shape matches what `kaiken run` and the MCP server store.
+
+    Accepts a list of identity objects, one identity object, or an object with an
+    "identities" list. Validation is the same as scope.identities, so a plaintext
+    secret in the file is refused by name.
+    """
+    from kaiken.auth import validate_identities
+
+    if not identity_file:
+        return []
+    path = Path(identity_file).expanduser()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise HarnessError(f"could not read identity file {identity_file}: {exc}") from None
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise HarnessError(f"identity file {identity_file} is not valid JSON: {exc}") from None
+    if isinstance(data, dict):
+        data = data.get("identities", [data])
+    if not isinstance(data, list) or not data:
+        raise HarnessError(
+            f"identity file {identity_file} must hold a login identity, a list of them, or an "
+            'object with an "identities" list.'
+        )
+    validate_identities(data)
+    return [item for item in data if isinstance(item, dict)]
+
+
 def _scope_entry_for_target(target: str) -> str:
     if not _is_url(target):
         return target
@@ -224,6 +261,7 @@ def build_scan_plan(
     min_interval_ms: int = 0,
     extra_task: str = "",
     auth_header_names: list[str] | None = None,
+    identities: list[dict] | None = None,
 ) -> ScanPlan:
     mode = (scan_mode or "standard").strip().lower()
     if mode not in SCAN_MODES:
@@ -234,6 +272,19 @@ def build_scan_plan(
         raise HarnessError(
             "--authorized-by is required: name the person who authorised this scan and its scope"
         )
+    identity_list = [dict(item) for item in (identities or []) if isinstance(item, dict)]
+    if identity_list:
+        from kaiken.auth import validate_identities
+
+        validate_identities(identity_list)
+        # A login submits a form, so it is a write. It stays behind the same http-write
+        # approval run and MCP require; the scan records that only with --allow-write.
+        if not allow_write:
+            raise HarnessError(
+                "an identity file configures a login, but a login submits a form and counts "
+                "as a write. Re-run with --allow-write so the http-write approval the login "
+                "needs is recorded. --allow-active is not enough. Nothing was scanned."
+            )
     if not isinstance(workspace_write, bool) or not isinstance(sandbox_enabled, bool):
         raise HarnessError("workspace_write and sandbox_enabled must be true or false")
     normalized = load_targets(targets, target_lists)
@@ -300,6 +351,7 @@ def build_scan_plan(
         min_interval_ms=int(min_interval_ms),
         extra_task=extra_task.strip(),
         auth_header_names=[str(n) for n in (auth_header_names or [])],
+        identities=identity_list,
     )
 
 
@@ -346,6 +398,16 @@ def plan_task(plan: ScanPlan) -> str:
         lines.append(f"Instruction from the operator: {plan.instruction}")
     if plan.extra_task:
         lines.append(plan.extra_task)
+    if plan.identities:
+        names = ", ".join(str(item.get("name")) for item in plan.identities if item.get("name"))
+        lines.append(
+            "Named users are configured in scope.identities: " + names + ". Log one in with "
+            "http_login(user=NAME) before you test surface that needs a session, then pass "
+            "identity=NAME on http_request to use the saved session. The login runs the "
+            "recorded recipe; its field values come from environment variables and are never "
+            "printed, logged or shown. Logging in is a write and is already approved for this "
+            "scan. Use access_matrix to compare what each named user can reach."
+        )
     if plan.auth_header_names:
         lines.append(
             "The operator attached authentication header(s) to your in-scope requests "
@@ -473,6 +535,10 @@ def create_scan_case(harness: Harness, plan: ScanPlan) -> tuple[Harness, dict]:
         ),
     )
     scoped.set_field("scope.rules", json.dumps(plan.rules, ensure_ascii=False))
+    if plan.identities:
+        # Same scope.identities shape run and MCP store. set_field validates it and
+        # refuses any plaintext secret; the login recipe runs through the normal path.
+        scoped.set_field("scope.identities", json.dumps(plan.identities, ensure_ascii=False))
     if plan.allow_shell_network:
         scoped.approve(
             "shell-network",
