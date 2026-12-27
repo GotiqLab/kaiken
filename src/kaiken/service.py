@@ -106,6 +106,7 @@ MAX_CODE_LINES = 200
 MAX_CODE_QUOTE_CHARS = 20_000
 MAX_SURFACE_LEADS = 300
 MAX_SCANNER_RUNS = 20
+MAX_SPEC_BYTES = 8 * 1024 * 1024
 SURFACE_LEAD_LABEL = "Lead, not proof"
 VERIFY_OUTCOMES = ("reproduced", "not_reproduced", "unclear")
 VERIFY_FACTS = (
@@ -2277,6 +2278,82 @@ class Harness:
                 "a lead, not proof. Replay the request with http_replay to record proof."
             )
         message += " Sends nothing."
+        return message
+
+    def _read_spec_file(self, raw_path: str) -> tuple[str, str]:
+        """Read a spec or collection file with a size cap. Returns (text, name)."""
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            raise HarnessError("path is required")
+        path = Path(raw_path.strip()).expanduser()
+        if not path.is_absolute():
+            path = self.store.root / path
+        if not path.is_file():
+            raise HarnessError(f"file not found: {path}")
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            raise HarnessError(f"file could not be read: {exc}") from None
+        if size > MAX_SPEC_BYTES:
+            raise HarnessError(
+                f"file is larger than {MAX_SPEC_BYTES} bytes ({size} bytes): {path}."
+            )
+        try:
+            return path.read_text(encoding="utf-8"), path.name
+        except (OSError, UnicodeDecodeError) as exc:
+            raise HarnessError(f"file could not be read: {exc}") from None
+
+    def import_spec(self, path: str, *, kind: str = "auto", base_url: str = "") -> str:
+        """Import an OpenAPI/Swagger spec or a Postman collection file as surface leads.
+
+        OpenAPI and Swagger are read as JSON or YAML. Postman v2.x collections are
+        read as JSON. Imported endpoints join the surface ledger as untested leads,
+        the same path HAR and OpenAPI import already use. Nothing is sent, and an
+        imported endpoint is a lead, never proof.
+        """
+        from kaiken import surface
+        from kaiken.scope import deny_rules, in_scope, scope_targets
+
+        text, file_name = self._read_spec_file(path)
+        chosen = (kind or "auto").strip().lower()
+        if chosen not in ("auto", "openapi", "swagger", "postman"):
+            raise HarnessError("kind must be auto, openapi, swagger or postman")
+        head = text.lstrip()[:2000].lower()
+        is_postman = "schema.getpostman.com" in head or (
+            '"item"' in head and '"request"' in head
+        )
+        if chosen == "postman" or (chosen == "auto" and is_postman):
+            fmt = "postman"
+            discovered, dropped, reason = surface.parse_postman_full(text)
+        else:
+            fmt = "openapi"
+            doc_url = (base_url or "").strip() or surface.derive_spec_base_url(text)
+            if not doc_url:
+                raise HarnessError(
+                    "could not tell the API's base URL from the spec. Pass --base-url with the "
+                    "origin the API is served from, for example http://127.0.0.1:3000."
+                )
+            discovered, dropped, reason = surface.parse_openapi_file(text, doc_url)
+
+        case = self.case()
+        if case.get("status") == "closed":
+            raise HarnessError("This case is closed. Start a new case with `kaiken new`.")
+        targets, denied = scope_targets(case), deny_rules(case)
+        in_scope_eps = [ep for ep in discovered if in_scope(ep["url"], targets, denied)]
+        source = f"{fmt}:{file_name}"
+        counts = self.record_surface(discovered=in_scope_eps, source=source, dropped=dropped)
+        added = int(counts.get("added", 0))
+        label = "Postman collection" if fmt == "postman" else "API spec"
+        message = (
+            f"Imported {label} {file_name}: {len(discovered)} endpoint(s) parsed, "
+            f"{len(in_scope_eps)} in scope, {added} added to the surface ledger as untested."
+        )
+        if not discovered and reason:
+            message += f" {reason}"
+        elif discovered and not in_scope_eps:
+            message += " Parsed endpoints are outside the recorded scope or denied."
+        elif counts.get("dropped"):
+            message += f" {counts['dropped']} not recorded (the endpoint cap dropped them)."
+        message += " Imported endpoints are leads, not proof. Sends nothing."
         return message
 
     # ---- API surface ---------------------------------------------------

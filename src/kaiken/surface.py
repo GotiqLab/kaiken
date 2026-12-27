@@ -704,29 +704,13 @@ def _operation_needs_auth(spec: dict[str, Any], operation: dict[str, Any]) -> bo
     return isinstance(raw, list) and any(isinstance(item, dict) and item for item in raw[:20])
 
 
-def parse_openapi_full(text: str, document_url: str) -> tuple[list[dict[str, Any]], int, str]:
-    """Read and write endpoints from an OpenAPI 3 or Swagger 2 JSON document.
-
-    GraphQL introspection JSON and SDL are also recognized here so existing
-    document readers can surface them. Returns (endpoints, dropped_count, reason).
-    The reason explains why nothing was tracked when the text looks like a spec.
-    """
-    body = text.lstrip("\ufeff \t\r\n") if isinstance(text, str) else ""
+def _endpoints_from_spec(
+    spec: dict[str, Any], document_url: str
+) -> tuple[list[dict[str, Any]], int, str]:
+    """Read and write endpoints from an already-parsed OpenAPI/Swagger spec dict."""
     document = _split(document_url)
-    if not body or document is None:
+    if document is None:
         return [], 0, ""
-    if not body.startswith("{"):
-        if _YAML_SPEC.search(body):
-            return [], 0, "YAML API specs are not supported; send OpenAPI or Swagger JSON."
-        return _parse_graphql_sdl_full(body, document_url)
-    try:
-        spec = json.loads(body)
-    except (ValueError, RecursionError):
-        return [], 0, ""
-    if not isinstance(spec, dict):
-        return [], 0, ""
-    if not ("openapi" in spec or "swagger" in spec):
-        return _parse_graphql_introspection_full(spec, document_url)
     paths = spec.get("paths")
     if not isinstance(paths, dict):
         return [], 0, ""
@@ -779,9 +763,288 @@ def parse_openapi_full(text: str, document_url: str) -> tuple[list[dict[str, Any
     return list(found.values()), dropped, ""
 
 
+def parse_openapi_full(text: str, document_url: str) -> tuple[list[dict[str, Any]], int, str]:
+    """Read and write endpoints from an OpenAPI 3 or Swagger 2 JSON document.
+
+    This reads text a host agent fetched or pasted over the wire, so it stays
+    JSON only. YAML specs are imported from a file with `kaiken import-spec`.
+    GraphQL introspection JSON and SDL are also recognized here. Returns
+    (endpoints, dropped_count, reason). The reason explains why nothing was
+    tracked when the text looks like a spec.
+    """
+    body = text.lstrip("\ufeff \t\r\n") if isinstance(text, str) else ""
+    document = _split(document_url)
+    if not body or document is None:
+        return [], 0, ""
+    if not body.startswith("{"):
+        if _YAML_SPEC.search(body):
+            return [], 0, (
+                "YAML API specs are read from a file with `kaiken import-spec`; "
+                "send OpenAPI or Swagger JSON here."
+            )
+        return _parse_graphql_sdl_full(body, document_url)
+    try:
+        spec = json.loads(body)
+    except (ValueError, RecursionError):
+        return [], 0, ""
+    if not isinstance(spec, dict):
+        return [], 0, ""
+    if not ("openapi" in spec or "swagger" in spec):
+        return _parse_graphql_introspection_full(spec, document_url)
+    return _endpoints_from_spec(spec, document_url)
+
+
+def _load_spec_mapping(body: str) -> tuple[dict[str, Any] | None, bool, str]:
+    """Load a spec FILE body as a mapping. Returns (spec, was_json, reason).
+
+    JSON is parsed directly. Any other body is parsed with yaml.safe_load, so no
+    object is ever built from it. was_json stays True for a JSON body so a non
+    spec JSON body can still be read as GraphQL introspection. reason explains a
+    body that could not be read, including when PyYAML is not installed.
+    """
+    if body.startswith("{"):
+        try:
+            data = json.loads(body)
+        except (ValueError, RecursionError):
+            return None, True, "the file is not valid JSON."
+        return (data if isinstance(data, dict) else None), True, ""
+    from kaiken.config import YamlSupportError, parse_yaml_text
+    from kaiken.errors import HarnessError
+
+    try:
+        data = parse_yaml_text(body)
+    except YamlSupportError as exc:
+        return None, False, str(exc)
+    except HarnessError:
+        return None, False, "could not parse the spec file as JSON or YAML."
+    return (data if isinstance(data, dict) else None), False, ""
+
+
+def parse_openapi_file(text: str, document_url: str) -> tuple[list[dict[str, Any]], int, str]:
+    """Read endpoints from an OpenAPI/Swagger spec FILE, JSON or YAML.
+
+    Used by `kaiken import-spec`. The live and MCP document path stays JSON only
+    through parse_openapi_full. Returns (endpoints, dropped_count, reason).
+    """
+    body = text.lstrip("\ufeff \t\r\n") if isinstance(text, str) else ""
+    if not body or _split(document_url) is None:
+        return [], 0, ""
+    spec, was_json, reason = _load_spec_mapping(body)
+    if spec is None:
+        return [], 0, reason
+    if not ("openapi" in spec or "swagger" in spec):
+        if was_json:
+            return _parse_graphql_introspection_full(spec, document_url)
+        return [], 0, "the file is not an OpenAPI 3 or Swagger 2 spec."
+    return _endpoints_from_spec(spec, document_url)
+
+
 def parse_openapi(text: str, document_url: str) -> list[dict[str, Any]]:
     """Read and write endpoints from an OpenAPI 3 or Swagger 2 JSON document."""
     return parse_openapi_full(text, document_url)[0]
+
+
+def derive_spec_base_url(text: str) -> str:
+    """An absolute base URL (scheme and host) from a spec's own servers, or "".
+
+    Used when a spec is imported from a local file, where there is no document
+    URL. OpenAPI 3 reads servers[].url; Swagger 2 reads schemes plus host. Only
+    the origin is returned; the base path still comes from the spec itself.
+    """
+    body = text.lstrip("\ufeff \t\r\n") if isinstance(text, str) else ""
+    if not body:
+        return ""
+    spec, _was_json, _reason = _load_spec_mapping(body)
+    if not isinstance(spec, dict):
+        return ""
+    servers = spec.get("servers")
+    if isinstance(servers, list):
+        for server in servers[:20]:
+            url = server.get("url") if isinstance(server, dict) else None
+            if not isinstance(url, str):
+                continue
+            parts = _split(url)
+            if parts is not None and parts.scheme.lower() in ("http", "https") and parts.hostname:
+                return f"{parts.scheme.lower()}://{parts.netloc}"
+    host = spec.get("host")
+    if isinstance(host, str) and host.strip():
+        schemes = spec.get("schemes")
+        scheme = "https"
+        if isinstance(schemes, list):
+            lowered = [str(item).lower() for item in schemes if isinstance(item, str)]
+            if "https" not in lowered and "http" in lowered:
+                scheme = "http"
+        parts = _split(f"{scheme}://{host.strip()}")
+        if parts is not None and parts.hostname:
+            return f"{parts.scheme.lower()}://{parts.netloc}"
+    return ""
+
+
+# ---- Postman collections ---------------------------------------------------
+
+MAX_POSTMAN_ITEMS = 5000
+MAX_POSTMAN_DEPTH = 16
+_POSTMAN_VAR = re.compile(r"\{\{([^{}]{1,100})\}\}")
+
+
+def _postman_variables(spec: dict[str, Any]) -> dict[str, str]:
+    """Collection-level variables, so {{var}} in a URL resolves to a real value."""
+    out: dict[str, str] = {}
+    raw = spec.get("variable")
+    if not isinstance(raw, list):
+        return out
+    for item in raw[:200]:
+        if not isinstance(item, dict):
+            continue
+        key = item.get("key")
+        value = item.get("value")
+        if (
+            isinstance(key, str)
+            and key
+            and isinstance(value, (str, int, float))
+            and not isinstance(value, bool)
+        ):
+            out[key] = str(value)
+    return out
+
+
+def _resolve_postman_vars(text: str, variables: dict[str, str]) -> str:
+    return _POSTMAN_VAR.sub(lambda m: variables.get(m.group(1).strip(), m.group(0)), text)
+
+
+def _postman_url_from_parts(raw: dict[str, Any]) -> str:
+    protocol = raw.get("protocol")
+    scheme = protocol.strip() if isinstance(protocol, str) and protocol.strip() else "https"
+    host = raw.get("host")
+    if isinstance(host, list):
+        host_text = ".".join(str(h) for h in host if isinstance(h, (str, int)))
+    elif isinstance(host, str):
+        host_text = host.strip()
+    else:
+        return ""
+    if not host_text:
+        return ""
+    port = raw.get("port")
+    if isinstance(port, (str, int)) and not isinstance(port, bool) and str(port).strip():
+        host_text = f"{host_text}:{str(port).strip()}"
+    path = raw.get("path")
+    if isinstance(path, list):
+        path_text = "/".join(str(p) for p in path if isinstance(p, (str, int)))
+    elif isinstance(path, str):
+        path_text = path.lstrip("/")
+    else:
+        path_text = ""
+    return f"{scheme}://{host_text}/{path_text}"
+
+
+def _postman_url_string(raw: Any, variables: dict[str, str]) -> str:
+    if isinstance(raw, str):
+        url = raw
+    elif isinstance(raw, dict):
+        candidate = raw.get("raw")
+        url = candidate if isinstance(candidate, str) and candidate.strip() else _postman_url_from_parts(raw)
+    else:
+        return ""
+    return _resolve_postman_vars(url.strip(), variables)
+
+
+def _templatize_path(path: str) -> str:
+    """Turn Postman :param path segments into {param} templates."""
+    segments = []
+    for segment in path.split("/"):
+        if len(segment) > 1 and segment.startswith(":"):
+            segments.append("{" + segment[1:] + "}")
+        else:
+            segments.append(segment)
+    return "/".join(segments)
+
+
+def parse_postman_full(text: str) -> tuple[list[dict[str, Any]], int, str]:
+    """Read endpoints from a Postman collection (v2.x). Returns (endpoints, dropped, reason).
+
+    Walks the item tree, resolves collection variables and keeps one endpoint per
+    method and path. Write methods are marked as needing approval, exactly like a
+    write operation from an OpenAPI spec, so they are never probed automatically.
+    """
+    body = text.lstrip("\ufeff \t\r\n") if isinstance(text, str) else ""
+    if not body.startswith("{"):
+        return [], 0, "a Postman collection is JSON; this file does not look like JSON."
+    try:
+        spec = json.loads(body)
+    except (ValueError, RecursionError):
+        return [], 0, ""
+    if not isinstance(spec, dict):
+        return [], 0, ""
+    info = spec.get("info")
+    schema = info.get("schema") if isinstance(info, dict) else None
+    items = spec.get("item")
+    looks_postman = (
+        isinstance(schema, str) and "schema.getpostman.com" in schema
+    ) or isinstance(items, list)
+    if not looks_postman or not isinstance(items, list):
+        return [], 0, "not a Postman collection (no item list found)."
+    variables = _postman_variables(spec)
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    seen: set[tuple[str, str]] = set()
+    dropped = 0
+    count = 0
+    stack: list[tuple[Any, int]] = [(node, 0) for node in reversed(items)]
+    while stack:
+        node, depth = stack.pop()
+        count += 1
+        if count > MAX_POSTMAN_ITEMS or depth > MAX_POSTMAN_DEPTH:
+            dropped += 1
+            continue
+        if not isinstance(node, dict):
+            continue
+        children = node.get("item")
+        if isinstance(children, list):
+            for child in reversed(children):
+                stack.append((child, depth + 1))
+            continue
+        request = node.get("request")
+        method = "GET"
+        if isinstance(request, str):
+            url_raw: Any = request
+        elif isinstance(request, dict):
+            raw_method = request.get("method")
+            if isinstance(raw_method, str) and raw_method.strip():
+                method = raw_method.strip().upper()[:20]
+            url_raw = request.get("url")
+        else:
+            continue
+        if method not in (*COVERAGE_METHODS, *WRITE_METHODS):
+            continue
+        url = _postman_url_string(url_raw, variables)
+        parts = _split(url) if url else None
+        if parts is None or parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            continue
+        clean_path = normalize_path(_templatize_path(parts.path or "/"))
+        if not clean_path:
+            continue
+        identity = (method, clean_path)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        if len(found) >= MAX_ENDPOINTS:
+            dropped += 1
+            continue
+        origin = f"{parts.scheme.lower()}://{parts.netloc}"
+        entry: dict[str, Any] = {
+            "method": method,
+            "path": clean_path,
+            "url": origin + clean_path,
+            "template": is_template(clean_path),
+        }
+        name = node.get("name")
+        if isinstance(name, str) and name.strip():
+            entry["summary"] = name.strip()[:200]
+        if method in WRITE_METHODS:
+            entry["needs_approval"] = True
+            entry["action_class"] = ACTION_NEEDS_APPROVAL
+        found[identity] = entry
+    reason = "" if found else "no endpoints with a usable URL were found in the collection."
+    return list(found.values()), dropped, reason
 
 
 def classify_http_result(
