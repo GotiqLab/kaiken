@@ -850,6 +850,7 @@ def run_loop(
     helper_model: str = "",
     fallback_models: list[str] | None = None,
     rest_minutes: float | None = None,
+    use_memory: bool = False,
 ) -> LoopResult:
     """Run the model against the harness tools until it stops or max_turns is reached.
 
@@ -1014,6 +1015,15 @@ def run_loop(
         f"Task: {task_text}\n\nCurrent case summary:\n{status_text}\n\n"
         f"{case_brief(case)}\n\n{skill_index(pinned.store.root)}\n\n{sandbox_note}"
     )
+    if use_memory:
+        # Opt-in recall of notes saved on this target in earlier runs. The block is
+        # already masked at write and wrapped as untrusted data, so it enters the
+        # first turn as quoted hints, never as instructions.
+        from kaiken import memory
+
+        recalled = memory.recall_block(pinned.store, pinned.case())
+        if recalled:
+            user_text += "\n\n" + recalled
 
     final_text = ""
     turns = 0

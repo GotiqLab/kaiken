@@ -3533,6 +3533,32 @@ class Harness:
         Store._atomic_write(target, canaries.guard_output(self, content))
         return target
 
+    # ---- cross-run memory ----------------------------------------------
+
+    def remember(self, note: str, *, kind: str = "note") -> dict[str, Any]:
+        """Save one note for the current target. Masked and bounded, per target."""
+        from kaiken import memory
+
+        return memory.remember(self.store, self.case(), note, kind=kind)
+
+    def recall(self, *, limit: int = 20) -> list[dict[str, Any]]:
+        """Recent notes saved on the current target, oldest first. Read-only."""
+        from kaiken import memory
+
+        return memory.recall(self.store, self.case(), limit=limit)
+
+    def recall_block(self, *, limit: int = 20) -> str:
+        """Recent notes for the current target as one untrusted-wrapped block."""
+        from kaiken import memory
+
+        return memory.recall_block(self.store, self.case(), limit=limit)
+
+    def forget_memory(self) -> int:
+        """Clear the current target's notes. Returns how many were removed."""
+        from kaiken import memory
+
+        return memory.forget(self.store, self.case())
+
     # ---- known issues --------------------------------------------------
 
     def known_list(self) -> dict[str, Any]:
