@@ -919,6 +919,32 @@ def _retest_source_note(retest: dict[str, Any]) -> str:
     return " (stated by the tester, not run by Kaiken)"
 
 
+def _diff_from(source: Any) -> str:
+    """Pull an optional unified-diff fix from a finding source.
+
+    Accepts a `fix_diff` string, or a `remediation` or `fix` dict carrying a
+    `diff` key. The diff is model-generated text: it is a suggestion, never a
+    change Kaiken applied or ran. Returns the raw diff, or an empty string.
+    """
+    if not isinstance(source, dict):
+        return ""
+    direct = source.get("fix_diff")
+    if isinstance(direct, str) and direct.strip():
+        return direct
+    for key in ("remediation", "fix"):
+        holder = source.get(key)
+        if isinstance(holder, dict):
+            diff = holder.get("diff")
+            if isinstance(diff, str) and diff.strip():
+                return diff
+    return ""
+
+
+def _effective_fix_diff(report: dict[str, Any], hyp: dict[str, Any], is_reported: bool) -> str:
+    diff = _diff_from(report) if is_reported else ""
+    return diff or _diff_from(hyp)
+
+
 def findings(case: dict[str, Any]) -> list[dict[str, Any]]:
     """Structured proven findings, worst first, with consistent effective fields."""
     report = _as_dict(case.get("report"))
@@ -1013,6 +1039,7 @@ def findings(case: dict[str, Any]) -> list[dict[str, Any]]:
                 "proof": _text(hyp.get("proof")),
                 "steps": steps,
                 "fix": _text(_pick_field(report, hyp, is_reported, "fix")),
+                "fix_diff": _effective_fix_diff(report, hyp, is_reported),
                 "verification": _text(_pick_field(report, hyp, is_reported, "verification")),
                 "cwe": cwe,
                 "cvss": cvss_info["vector"] if cvss_info else "",
@@ -1035,6 +1062,131 @@ def findings(case: dict[str, Any]) -> list[dict[str, Any]]:
     for item in items:
         item.pop("_order", None)
     return items
+
+
+def _severity_breakdown_text(counts: dict[str, int]) -> str:
+    """One-line count of proven findings per severity, in worst-first order."""
+    return ", ".join(f"{sev} {counts.get(sev, 0)}" for sev in SEVERITIES)
+
+
+def summary_data(case: dict[str, Any]) -> dict[str, Any]:
+    """Executive-summary data shared by the Markdown, HTML and PDF reports.
+
+    This only summarises what is already in the report. Proven findings come from
+    findings(); leads are hypotheses still open or unconfirmed. It adds no new
+    claim and reads only fields the renderers already use. Each renderer masks and
+    escapes the raw strings returned here at its own boundary.
+    """
+    report = _as_dict(case.get("report"))
+    items = findings(case)
+    counts = {sev: 0 for sev in SEVERITIES}
+    for item in items:
+        sev = item.get("severity")
+        if sev in counts:
+            counts[sev] += 1
+    raw_hyps = case.get("hypotheses")
+    hyps = raw_hyps if isinstance(raw_hyps, list) else []
+    leads = sum(
+        1
+        for hyp in hyps
+        if isinstance(hyp, dict) and _text(hyp.get("status")) in ("open", "unconfirmed")
+    )
+    proven = len(items)
+    worst = items[0]["severity"] if items else ""
+    draft = not _report_gate_passed(case)
+    scope_allow = [
+        _text(entry) for entry in _as_list(_as_dict(case.get("scope")).get("allow")) if _text(entry)
+    ]
+    title = _text(report.get("title")) or _text(case.get("title")) or "Untitled security case"
+    if items:
+        top = items[0]
+        top_title = _text(top.get("title"))
+        takeaway = (
+            f"{top['id']} ({top['severity']}): {top_title}"
+            if top_title
+            else f"{top['id']} ({top['severity']}) proven"
+        )
+    else:
+        takeaway = "No finding was proven in this run."
+    if draft:
+        posture = "Draft: gates not passed, so nothing here is verified by Kaiken yet."
+    elif proven == 0:
+        posture = "No finding was proven. Absence of a finding is not proof the target is safe."
+    elif worst in ("critical", "high"):
+        posture = f"At least one proven {worst} severity finding needs prompt attention."
+    else:
+        posture = "Proven findings are low severity. Review and fix them."
+    return {
+        "title": title,
+        "target": _target_display(case),
+        "scope": scope_allow,
+        "run_date": _text(case.get("created_at")) or "not recorded",
+        "severity_counts": counts,
+        "proven": proven,
+        "leads": leads,
+        "draft": draft,
+        "state": _report_state(case, items),
+        "worst": worst,
+        "takeaway": takeaway,
+        "posture": posture,
+    }
+
+
+def _executive_summary_lines(case: dict[str, Any]) -> list[str]:
+    """Markdown executive summary. A short digest of what is in the report."""
+    data = summary_data(case)
+    scope_text = ", ".join(_md_inline(entry) for entry in data["scope"]) or "not recorded"
+    return [
+        "## Executive summary",
+        "",
+        f"- **Target:** {_md_inline(data['target'])}",
+        f"- **In scope:** {scope_text}",
+        f"- **Run date:** {_md_inline(data['run_date'])}",
+        "- **Proven findings by severity:** "
+        + _md_inline(_severity_breakdown_text(data["severity_counts"])),
+        f"- **Proven vs leads:** {data['proven']} proven, {data['leads']} unproven lead(s)",
+        f"- **Most important:** {_md_inline(data['takeaway'])}",
+        f"- **Posture:** {_md_inline(data['posture'])}",
+        "",
+    ]
+
+
+def _executive_summary_html(case: dict[str, Any]) -> str:
+    """HTML executive summary mirroring the Markdown digest."""
+    data = summary_data(case)
+    scope_text = ", ".join(_html_text(entry) for entry in data["scope"]) or "not recorded"
+    parts = [
+        '<section id="executive-summary"><h2>Executive summary</h2><ul>',
+        f"<li><strong>Target:</strong> {_html_text(data['target'])}</li>",
+        f"<li><strong>In scope:</strong> {scope_text}</li>",
+        f"<li><strong>Run date:</strong> {_html_text(data['run_date'])}</li>",
+        "<li><strong>Proven findings by severity:</strong> "
+        + _html_text(_severity_breakdown_text(data["severity_counts"]))
+        + "</li>",
+        f"<li><strong>Proven vs leads:</strong> {data['proven']} proven, "
+        f"{data['leads']} unproven lead(s)</li>",
+        f"<li><strong>Most important:</strong> {_html_text(data['takeaway'])}</li>",
+        f"<li><strong>Posture:</strong> {_html_text(data['posture'])}</li>",
+        "</ul></section>",
+    ]
+    return "\n".join(parts)
+
+
+def _fix_diff_md_lines(diff: str) -> list[str]:
+    """Render a model-supplied fix as a fenced diff block, clearly unverified.
+
+    The diff is untrusted text. It is masked for secrets, stripped of control
+    characters and fenced with a backtick run long enough that it cannot break
+    out. It is a suggestion for a human to review, never a change Kaiken applied.
+    """
+    cleaned = _mask(_clean_text(diff)).replace("\r\n", "\n").replace("\r", "\n")
+    parts = cleaned.split("\n")
+    longest = max((len(match) for line in parts for match in re.findall(r"`+", line)), default=0)
+    fence = "`" * max(3, longest + 1)
+    lines = ["- **Suggested fix (unverified, review before applying):**", f"  {fence}diff"]
+    lines += [f"  {part}" for part in parts]
+    lines.append(f"  {fence}")
+    return lines
 
 
 def _render_exchange_lines(exchange: Any) -> list[str]:
@@ -1185,6 +1337,8 @@ def _finding_section_lines(item: dict[str, Any]) -> list[str]:
         ]
     if item["fix"]:
         lines.append(f"- **Fix:** {_md_block(item['fix'])}")
+    if item.get("fix_diff"):
+        lines += _fix_diff_md_lines(item["fix_diff"])
     if item["verification"]:
         lines.append(f"- **Verification:** {_md_block(item['verification'])}")
     if item["evidence"]:
@@ -1784,6 +1938,12 @@ def _finding_html(item: dict[str, Any]) -> str:
         parts.append(
             f'<p><strong>Fix:</strong> <span class="text">{_html_text(item["fix"])}</span></p>'
         )
+    if item.get("fix_diff"):
+        parts.append(
+            "<p><strong>Suggested fix (unverified):</strong> review before applying. "
+            "Kaiken did not apply or run this change.</p>"
+            f'<pre class="fix-diff">{_html_text(item["fix_diff"])}</pre>'
+        )
     if item["verification"]:
         parts.append(
             f"<p><strong>Verification:</strong> "
@@ -1820,6 +1980,7 @@ def render_html(case: dict[str, Any]) -> str:
             "finding. Do not share or publish it.</div>"
         )
     lines.append(_meta_html(case, items))
+    lines.append(_executive_summary_html(case))
     lines.append('<section id="summary"><h2>Summary</h2>')
     lines.append(
         f'<p class="text">{_html_text(_text(report.get("summary")) or "Not recorded.")}</p>'
@@ -2012,6 +2173,8 @@ def render_report(case: dict[str, Any]) -> str:
         ]
     lines += [f"- **{label}:** {_md_inline(value)}" for label, value in _header_rows(case, items)]
     lines.append("")
+
+    lines += _executive_summary_lines(case)
 
     lines += [
         "## Summary",
@@ -2574,4 +2737,21 @@ def export_content(case: dict[str, Any], fmt: str = "md") -> str:
         return _mask(export_coverage(case))
     raise HarnessError(
         f"unknown export format {fmt!r}. Use md, json, sarif, csv, html or coverage."
+    )
+
+
+def export_bytes(case: dict[str, Any], fmt: str = "pdf") -> bytes:
+    """Binary export path. Only pdf is binary; string formats stay in export_content.
+
+    Kept apart from export_content so that function keeps its string contract. PDF
+    bytes carry the same masking the other reports use; nothing here is executed.
+    """
+    clean = (fmt or "").strip().lower()
+    if clean == "pdf":
+        from kaiken import pdfreport
+
+        return pdfreport.render_pdf(case)
+    raise HarnessError(
+        f"unknown binary export format {fmt!r}. Only pdf is binary; use export_content for "
+        "md, json, sarif, csv, html or coverage."
     )
