@@ -37,7 +37,7 @@ from kaiken.providers import (
     clean_tool_arguments,
     describe_malformed_arguments,
 )
-from kaiken.redact import is_identity_header, redact_tool_arguments
+from kaiken.redact import is_identity_header, mask_sensitive_text, redact_tool_arguments
 from kaiken.sandbox import SandboxManager
 from kaiken.scope import ScopePolicy, ShellNetworkPolicy
 from kaiken.service import Harness
@@ -794,11 +794,19 @@ def _execute_tool(
     return output, is_error
 
 
-def _bound_for_model(output: str, recorder: RunRecorder) -> tuple[str, str | None]:
+def _bound_for_model(
+    output: str, recorder: RunRecorder, *, save_text: str | None = None
+) -> tuple[str, str | None]:
+    """Bound a tool output for the model, saving the full text when it is cut.
+
+    The model sees the real (login-scrubbed) text. ``save_text`` is what gets
+    written to the run folder when the output is too long to keep inline; pass
+    the masked copy there so the saved transcript never holds target secrets.
+    """
     first = bound_output(output, max_lines=TOOL_OUTPUT_MAX_LINES, max_bytes=TOOL_OUTPUT_MAX_BYTES)
     if not first.truncated:
         return output, None
-    saved = recorder.save_output(output)
+    saved = recorder.save_output(output if save_text is None else save_text)
     second = bound_output(
         output,
         max_lines=TOOL_OUTPUT_MAX_LINES,
@@ -1318,7 +1326,14 @@ def run_loop(
                                             "the case; switch to a different route or lead."
                                         )
                     output = pinned.store.scrub(output)
-                    model_output, saved_path = _bound_for_model(output, recorder)
+                    # The model sees the real (login-scrubbed) output. The saved
+                    # transcript and the event preview get the fuller masking the
+                    # traffic log uses, so a secret a target echoes back, another
+                    # user's token or an API key, is not written to the run folder.
+                    record_output = mask_sensitive_text(output)
+                    model_output, saved_path = _bound_for_model(
+                        output, recorder, save_text=record_output
+                    )
                     recorded_args = safe_arguments(
                         pinned.store.scrub(clean_tool_arguments(call.arguments))
                     )
@@ -1338,7 +1353,7 @@ def run_loop(
                         id=call.id,
                         name=call.name,
                         is_error=is_error,
-                        output=_preview(model_output),
+                        output=_preview(mask_sensitive_text(model_output)),
                         saved_output=saved_path,
                     )
                     if on_event:
