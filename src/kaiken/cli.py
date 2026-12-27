@@ -678,6 +678,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="recall notes saved on this target in earlier runs (off by default)",
     )
+    p.add_argument(
+        "--mcp-connect-file",
+        default="",
+        metavar="PATH",
+        help="JSON file of allowlisted external MCP servers whose tools the loop may call "
+        "(read-only by default; a server's write needs --allow-write; credentials come "
+        "from env vars named in the file)",
+    )
     p.add_argument("--quiet", action="store_true", help="do not print the tool trace to stderr")
 
     p = sub.add_parser(
@@ -776,6 +784,22 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="JSON file of named users and their login recipe for scope.identities "
         "(a login submits a form, so it needs --allow-write; field values stay in env vars)",
+    )
+    p.add_argument(
+        "--mcp-connect-file",
+        default="",
+        metavar="PATH",
+        help="JSON file of allowlisted external MCP servers whose tools the scan may call "
+        "(read-only by default; a server's write needs --allow-write; credentials come "
+        "from env vars named in the file)",
+    )
+    p.add_argument(
+        "--email-login-file",
+        default="",
+        metavar="PATH",
+        help="JSON file of IMAP settings to read a magic-link or OTP login email "
+        "(read-only over TLS; credentials come from env vars named in the file; "
+        "a login is a write, so it needs --allow-write)",
     )
     p.add_argument("--instruction", default="", help="extra instruction from the operator")
     p.add_argument(
@@ -1778,6 +1802,48 @@ def _resolve_run_provider(
     return resolve_provider(provider=provider or None, model=model)
 
 
+def _read_json_config(path: str, label: str) -> Any:
+    """Read and parse a small JSON config file, with clean operator-facing errors."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HarnessError(f"cannot read the {label} file {path}: {exc}") from None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise HarnessError(f"the {label} file {path} is not valid JSON: {exc}") from None
+
+
+def _build_external_mcp(args: argparse.Namespace) -> Any:
+    """Build the external-MCP allowlist from --mcp-connect-file, or None when unset."""
+    path = getattr(args, "mcp_connect_file", "") or ""
+    if not path:
+        return None
+    from kaiken.mcpclient import allowlist_from_mapping
+
+    # External write is honoured only when the scan was launched with --allow-write,
+    # so a config file alone can never open that egress (run has no --allow-write).
+    return allowlist_from_mapping(
+        _read_json_config(path, "external MCP"),
+        allow_write_enabled=bool(getattr(args, "allow_write", False)),
+    )
+
+
+def _build_email_login(args: argparse.Namespace) -> Any:
+    """Build email-login settings from --email-login-file, or None when unset."""
+    path = getattr(args, "email_login_file", "") or ""
+    if not path:
+        return None
+    if not getattr(args, "allow_write", False):
+        raise HarnessError(
+            "--email-login-file completes an email login, which is a write, so it needs "
+            "--allow-write. --allow-active is not enough."
+        )
+    from kaiken.maillogin import MailLoginSettings
+
+    return MailLoginSettings.from_mapping(_read_json_config(path, "email login"))
+
+
 def _dispatch_run_loop(
     args: argparse.Namespace,
     harness: Harness,
@@ -1826,6 +1892,8 @@ def _dispatch_run_loop(
         fallback_models=args.fallback_model,
         stop_on_report=stop_on_report,
         use_memory=getattr(args, "memory", False),
+        external_mcp=_build_external_mcp(args),
+        email_login=_build_email_login(args),
     )
 
 
