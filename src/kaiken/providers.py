@@ -424,6 +424,20 @@ class Provider:
         raise ProviderError("this provider cannot start subagents")
 
 
+# Extended-thinking budget per reasoning effort, for Anthropic models. Thinking
+# tokens count toward max_tokens, so max_tokens is raised to leave room for the
+# reply. "none" and "minimal" mean no extended thinking, the same as leaving
+# KAIKEN_REASONING_EFFORT unset.
+_ANTHROPIC_THINKING_BUDGET = {
+    "low": 2048,
+    "medium": 4096,
+    "high": 8192,
+    "xhigh": 16384,
+    "max": 24576,
+}
+_ANTHROPIC_ANSWER_RESERVE = 4096
+
+
 class AnthropicProvider(Provider):
     """Anthropic Messages API: POST /v1/messages."""
 
@@ -447,6 +461,26 @@ class AnthropicProvider(Provider):
         self.max_tokens = max_tokens
         self.system = ""
         self.messages: list[dict[str, Any]] = []
+        # Same setting the OpenAI path reads. On Anthropic it maps to extended
+        # thinking: a non-trivial effort turns on a thinking budget.
+        self.reasoning_effort = os.environ.get("KAIKEN_REASONING_EFFORT", "").strip().lower()
+        if self.reasoning_effort and self.reasoning_effort not in REASONING_EFFORTS:
+            raise ProviderError(
+                "KAIKEN_REASONING_EFFORT must be one of " + ", ".join(REASONING_EFFORTS)
+            )
+
+    def _thinking_config(self) -> tuple[dict[str, Any] | None, int]:
+        """Return the thinking block and the max_tokens to send for this effort.
+
+        No thinking for an unset, "none" or "minimal" effort, so the default
+        request is unchanged. Otherwise max_tokens is raised above the budget so
+        the reply still has room, since thinking tokens count toward max_tokens.
+        """
+        budget = _ANTHROPIC_THINKING_BUDGET.get(self.reasoning_effort)
+        if not budget:
+            return None, self.max_tokens
+        max_tokens = max(self.max_tokens, budget + _ANTHROPIC_ANSWER_RESERVE)
+        return {"type": "enabled", "budget_tokens": budget}, max_tokens
 
     def fork(self) -> Provider:
         clone = AnthropicProvider(
@@ -508,12 +542,15 @@ class AnthropicProvider(Provider):
                 refresh_text = ""
             if refresh_text:
                 self._append_context_refresh(refresh_text)
+        thinking, max_tokens = self._thinking_config()
         body: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": self.max_tokens,
+            "max_tokens": max_tokens,
             "system": self.system,
             "messages": self.messages,
         }
+        if thinking is not None:
+            body["thinking"] = thinking
         if tools:
             body["tools"] = [
                 {

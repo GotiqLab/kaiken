@@ -182,6 +182,46 @@ def test_anthropic_missing_key_and_v1_base_url(monkeypatch):
     assert provider.endpoint == "https://api.example.test/v1/messages"
 
 
+def _anthropic_reply(text: str = "Done.") -> dict:
+    return {"status": 200, "body": {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"}}
+
+
+def test_anthropic_reasoning_effort_off_by_default(model_server, monkeypatch):
+    monkeypatch.delenv("KAIKEN_REASONING_EFFORT", raising=False)
+    server = model_server([_anthropic_reply()])
+    provider = AnthropicProvider("claude-test", api_key="k", base_url=server.base)
+    provider.first_turn(system="s", user="u", tools=TOOLS)
+    body = server.requests[0]["body"]
+    assert "thinking" not in body
+    assert body["max_tokens"] == 4096
+
+
+def test_anthropic_reasoning_effort_enables_thinking(model_server, monkeypatch):
+    monkeypatch.setenv("KAIKEN_REASONING_EFFORT", "high")
+    server = model_server([_anthropic_reply()])
+    provider = AnthropicProvider("claude-test", api_key="k", base_url=server.base)
+    provider.first_turn(system="s", user="u", tools=TOOLS)
+    body = server.requests[0]["body"]
+    assert body["thinking"] == {"type": "enabled", "budget_tokens": 8192}
+    # Thinking tokens count toward max_tokens, so it is raised above the budget.
+    assert body["max_tokens"] == 8192 + 4096
+    assert body["max_tokens"] > body["thinking"]["budget_tokens"]
+
+
+def test_anthropic_reasoning_effort_none_sends_no_thinking(model_server, monkeypatch):
+    monkeypatch.setenv("KAIKEN_REASONING_EFFORT", "none")
+    server = model_server([_anthropic_reply()])
+    provider = AnthropicProvider("claude-test", api_key="k", base_url=server.base)
+    provider.first_turn(system="s", user="u", tools=TOOLS)
+    assert "thinking" not in server.requests[0]["body"]
+
+
+def test_anthropic_reasoning_effort_rejects_bad_value(monkeypatch):
+    monkeypatch.setenv("KAIKEN_REASONING_EFFORT", "turbo")
+    with pytest.raises(ProviderError, match="KAIKEN_REASONING_EFFORT"):
+        AnthropicProvider("claude-test", api_key="k", base_url="https://x.test")
+
+
 # ---- OpenAI ----------------------------------------------------------------
 
 
