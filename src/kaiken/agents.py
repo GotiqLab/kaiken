@@ -806,7 +806,7 @@ class AgentPool:
             if not isinstance(item, str) or not item.strip():
                 raise HarnessError("skill names must be strings")
             clean = item.strip()
-            skill_text(clean)
+            skill_text(clean, self.harness.store.root)
             if clean not in skill_list:
                 skill_list.append(clean)
         if len(skill_list) > MAX_SKILLS_PER_AGENT:
@@ -1065,7 +1065,7 @@ class AgentPool:
             case = self.harness.case()
             skill_blocks = []
             for skill in record.skills:
-                skill_blocks.append(f"Skill: {skill}\n{skill_text(skill)}")
+                skill_blocks.append(f"Skill: {skill}\n{skill_text(skill, self.harness.store.root)}")
             skills_text = "\n\n".join(skill_blocks) if skill_blocks else "No skill packs selected."
             user_text = (
                 f"Task: {record.task}\n\n"

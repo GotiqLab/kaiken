@@ -1012,7 +1012,7 @@ def run_loop(
         sandbox_note = SANDBOX_OFF_NOTE
     user_text = (
         f"Task: {task_text}\n\nCurrent case summary:\n{status_text}\n\n"
-        f"{case_brief(case)}\n\n{skill_index()}\n\n{sandbox_note}"
+        f"{case_brief(case)}\n\n{skill_index(pinned.store.root)}\n\n{sandbox_note}"
     )
 
     final_text = ""
