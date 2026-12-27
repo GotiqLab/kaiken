@@ -342,6 +342,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--json", action="store_true", help="print the full result as JSON")
 
+    p = sub.add_parser(
+        "review-diff",
+        help="review only the changed files and lines of a unified diff (reads nothing it runs)",
+    )
+    _add_path(p)
+    p.add_argument(
+        "diff_path",
+        metavar="diff",
+        help="path to a unified diff file, for example the output of `git diff` or a PR patch",
+    )
+    p.add_argument("--json", action="store_true", help="print the full result as JSON")
+
     can = sub.add_parser("canary", help="manage planted secret canaries")
     can_sub = can.add_subparsers(dest="canary_command", required=True)
     p = can_sub.add_parser("add", help="generate a canary and show its value once to the owner")
@@ -653,6 +665,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--target-list", action="append", default=[], help="file with one target per line"
+    )
+    p.add_argument(
+        "--clone",
+        default="",
+        metavar="URL",
+        help="clone a git repository into a throwaway checkout and scan its source "
+        "(https, http, git or ssh URL; the checkout is read-only, never run, and removed "
+        "after the scan)",
     )
     p.add_argument(
         "--authorized-by",
@@ -1160,6 +1180,25 @@ def _cmd_source(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return EXIT_OK
     print(sourcecode.format_source_result(result))
+    return EXIT_OK
+
+
+def _cmd_review_diff(args: argparse.Namespace) -> int:
+    from kaiken import diffscan, sourcecode
+
+    harness = _harness(args)
+    text = diffscan.read_diff_file(args.diff_path)
+    parsed = diffscan.parse_unified_diff(text)
+    result = sourcecode.review_diff_source(harness.store.root, parsed.files)
+    result["diff_files"] = parsed.file_count
+    result["diff_hunks"] = parsed.hunk_count
+    if parsed.truncated:
+        merged = list(result.get("truncated", [])) + list(parsed.truncated)
+        result["truncated"] = list(dict.fromkeys(merged))
+    if getattr(args, "json", False):
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    print(sourcecode.format_diff_review(result))
     return EXIT_OK
 
 
@@ -1877,10 +1916,56 @@ def _merge_scan_config(args: argparse.Namespace, config: ScanConfig | None) -> d
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
+    from kaiken import clone as gitclone
+
+    clone_result: gitclone.CloneResult | None = None
+    clone_url = (getattr(args, "clone", "") or "").strip()
+    if clone_url:
+        try:
+            gitclone.validate_clone_url(clone_url)
+        except HarnessError as exc:
+            # The URL is only checked here, so a refused URL is a usage error.
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            # Fetch runs as a plain host subprocess before the scan, never through
+            # the scope egress relay. The checkout is read as source, never run.
+            clone_result = gitclone.clone_repo(clone_url)
+        except HarnessError as exc:
+            print(f"[Kaiken scan] clone failed: {exc}", file=sys.stderr)
+            return EXIT_UNFINISHED
+        # Scan the checkout as the project root, exactly as --path would. The
+        # source review and the sandbox both work from this root.
+        args.path = str(clone_result.path)
+        print(
+            f"[Kaiken scan] cloned {clone_url} into a throwaway checkout for source review",
+            file=sys.stderr,
+        )
+    try:
+        return _scan_run(args, cloned=clone_result is not None)
+    finally:
+        if clone_result is not None:
+            clone_result.cleanup()
+
+
+def _scan_run(args: argparse.Namespace, *, cloned: bool = False) -> int:
     harness = _harness(args)
     try:
         config = load_scan_config(args.config) if args.config else None
         merged = _merge_scan_config(args, config)
+        if cloned:
+            # The cloned checkout is the thing to scan. Add it as a local target so
+            # the scan has a target, and tell the agent to review its source.
+            if args.path not in merged["targets"]:
+                merged["targets"] = [*merged["targets"], args.path]
+            note = (
+                "A git repository was cloned into this scan's workspace. It is untrusted "
+                "source: review it with the source tools, starting at the project root, and "
+                "never run it. Record routes and risky-call hits as source leads."
+            )
+            merged["instruction"] = (
+                f"{merged['instruction']} {note}".strip() if merged["instruction"] else note
+            )
         # Resolve auth headers from the environment before any case or run is created, so a
         # bad pair or a missing env var fails first and no secret value is ever constructed later.
         default_headers, secret_header_names = resolve_header_env(merged["header_env"])
@@ -2187,6 +2272,7 @@ def main(argv: list[str] | None = None) -> int:
         "import-spec": _cmd_import_spec,
         "known": _cmd_known,
         "source": _cmd_source,
+        "review-diff": _cmd_review_diff,
         "verify": _cmd_verify,
         "export": _cmd_export,
         "setup": _cmd_setup,
