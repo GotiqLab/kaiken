@@ -49,7 +49,7 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://gotiq.co/kaiken/"
+Homepage = "https://gotiq.co/"
 Documentation = "https://gotiq.co/kaiken/docs/"
 Repository = "https://github.com/GotiqLab/kaiken"
 Changelog = "https://github.com/GotiqLab/kaiken/blob/main/CHANGELOG.md"

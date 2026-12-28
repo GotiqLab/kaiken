@@ -1,4 +1,4 @@
-<a href="https://gotiq.co/kaiken/"><img src="docs/assets/banner.png" alt="Kaiken. Small blade. Real proof. The open security harness for any AI agent, by Gotiq Labs." width="100%"></a>
+<a href="https://gotiq.co/"><img src="docs/assets/banner.png" alt="Kaiken. Small blade. Real proof. The open security harness for any AI agent, by Gotiq Labs." width="100%"></a>
 
 # Kaiken
 
@@ -12,7 +12,7 @@ For pentesters, bug bounty hunters and AppSec engineers who drive an AI agent an
 
 **It runs inside the coding agent you already use.** Add it to Claude Code, Cursor, Codex, OpenCode or Gemini CLI, and it works on your existing subscription. No separate API key, no extra bill. Your agent does the thinking. Kaiken gives it the tools and holds the proof gates. This is the setup to start with. Kaiken can also run its own agent loop with a provider API key, for CI and headless scans, but the coding-agent setup comes first.
 
-[Website](https://gotiq.co/kaiken/) · [Docs](https://gotiq.co/kaiken/docs/) · [Reference](docs/REFERENCE.md) · [Benchmark](docs/BENCHMARK.md) · [Discussions](https://github.com/GotiqLab/kaiken/discussions)
+[Website](https://gotiq.co/) · [Docs](https://gotiq.co/kaiken/docs/) · [Reference](docs/REFERENCE.md) · [Benchmark](docs/BENCHMARK.md) · [Discussions](https://github.com/GotiqLab/kaiken/discussions)
 
 <img src="docs/assets/demo.gif" alt="A recorded case. Without proof the gate refuses the bug. Patch 1 blocks the reported attack but two variations still work, so the case cannot close as fixed. Patch 2 stops all of them and the case closes." width="100%">
 
