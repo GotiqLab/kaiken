@@ -89,6 +89,15 @@ own alpha track.
 - MCP now has 58 tools. The grouped tool list measures 54 tools / 50,134 chars ->
   58 tools / 54,377 chars (+4,243, +8.5%). The own loop has 51 tools, or 56 with the
   five subagent helpers.
+- MCP now has 60 tools: `kaiken_provision_identity` and `kaiken_check_inbox` give a
+  human-approved way to get a disposable mailbox and read it, so authenticated testing
+  doesn't stall for lack of a test account. Gated on a new `identity-provisioning`
+  approval scope, the same pattern as `shell-network`; these calls go to the mail
+  provider, not the target, so they are not scope-checked and don't use the request
+  budget. The grouped tool list measures 58 tools / 54,377 chars -> 60 tools /
+  55,876 chars (+1,499, +2.8%). A new `test-identity-provisioning` skill pack
+  teaches the agent to reach for this instead of inventing a mailbox. The skill
+  pack library now has 63 built-in skill packs.
 - Kaiken is now on PyPI. Install with `uv tool install "kaiken[mcp]"` or
   `pip install "kaiken[mcp]"`. The GitHub install still works for a pinned tag or `main`.
 - The loop survives the real world better when it runs unattended:

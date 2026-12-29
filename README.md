@@ -52,8 +52,8 @@ Every test is one **case** in your project. It moves through eight stages, and e
 | **Retest** | The old attack, at least two variations and a normal request run again. Only a retest Kaiken ran itself can be reported as fixed |
 | **Retro** | One lesson is written, then the case closes |
 
-- **58 MCP tools** for your agent: scoped requests, crawling, API maps, code-decided checks, retests and reports.
-- **62 skill packs** the agent loads when it needs them, from access control and injection to LLM and AI apps, MCP servers, cloud, Active Directory, mobile apps and firmware reversing. `kaiken skills list` shows them.
+- **60 MCP tools** for your agent: scoped requests, crawling, API maps, code-decided checks, retests and reports.
+- **63 skill packs** the agent loads when it needs them, from access control and injection to LLM and AI apps, MCP servers, cloud, Active Directory, mobile apps and firmware reversing. `kaiken skills list` shows them.
 - **33 gate checks** you can read in [`gates.py`](src/kaiken/gates.py).
 - **Reports** in Markdown, HTML, JSON, CSV, SARIF and PDF (PDF needs the `pdf` extra), each with an executive summary.
 
@@ -64,7 +64,7 @@ It works in Claude Code, OpenCode, Codex, Cursor, Gemini CLI, GitHub Copilot, Wi
 Kaiken 0.8.0, grouped by what it does.
 
 **Two ways to run**
-- Inside your coding agent as an MCP server with **58 tools**, on your existing subscription. Claude Code, Codex, Cursor, OpenCode, Gemini CLI, GitHub Copilot, Windsurf, or any SKILL.md or MCP agent.
+- Inside your coding agent as an MCP server with **60 tools**, on your existing subscription. Claude Code, Codex, Cursor, OpenCode, Gemini CLI, GitHub Copilot, Windsurf, or any SKILL.md or MCP agent.
 - Its own headless loop (`kaiken run` and `kaiken scan`, **51 tools**, 56 with subagents) using a provider key, for demos, CI and batch scans.
 
 **The proof workflow**
@@ -93,7 +93,7 @@ Kaiken 0.8.0, grouped by what it does.
 - The image ships nmap, sqlmap, ffuf, nuclei with offline templates, naabu, whatweb, wafw00f and more, plus BloodHound, Impacket, NetExec, Certipy, Rubeus, Metasploit, Hashcat, John, apktool, jadx, Ghidra, Binwalk, radare2, rizin, MobSF, Frida and objection.
 
 **Knowledge**
-- **62 skill packs** the agent loads on demand, from access control, injection and SSRF to LLM and AI apps, MCP servers, cloud, Kubernetes, Active Directory, mobile apps and firmware reversing. `kaiken skills list`.
+- **63 skill packs** the agent loads on demand, from access control, injection and SSRF to LLM and AI apps, MCP servers, cloud, Kubernetes, Active Directory, mobile apps and firmware reversing. `kaiken skills list`.
 
 **Reports and CI**
 - Markdown, HTML, JSON, CSV, SARIF (with CWE, CVSS, and file and line when known) and PDF, each with an executive summary and secrets masked.

@@ -39,7 +39,7 @@ These are the main features of v0.8.0, and they are tested.
   for model-led prompt chaining, and `hybrid` (default) for both. `kaiken run`
   accepts the same `--approach`.
 - MCP server (`kaiken mcp`) so a coding agent can drive the same case and tools
-  through 58 MCP tools, including scope-checked HTTP tools, compact surface
+  through 60 MCP tools, including scope-checked HTTP tools, compact surface
   sweep and surface import/test tools, the scope-checked browser, the loopback
   callback listener, the read-only Docker sandbox, the skill pack guide, proof
   scripts, harness-run retest, HAR import, engine-proof checkers, hash-only
@@ -76,7 +76,7 @@ These are the main features of v0.8.0, and they are tested.
   listener.
 - Coverage artifact (`coverage.json`), `kaiken export --format coverage`,
   `kaiken surface` (with `--skip`), compact `surface_sweep` /
-  `kaiken_surface_sweep` batch triage, 62 built-in skill packs including
+  `kaiken_surface_sweep` batch triage, 63 built-in skill packs including
   `expert-methodology`, recon, GraphQL and WebSockets, OAuth and SAML, cache and
   host headers, SSTI and deserialization, cloud providers, Kubernetes, identity
   platforms, request smuggling, session/MFA takeover, LLM and agentic apps,

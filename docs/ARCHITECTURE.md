@@ -36,7 +36,7 @@ kaiken run ──> loop.py ──tools──┐               │          ├�
 | `untrusted.py` | Wraps text from the target in markers with a random id, so it cannot pose as Kaiken instructions. |
 | `errors.py` | `HarnessError`, the error type that people and agents can act on. |
 | `cli.py` | The `kaiken` command line: case commands, `run`, `scan`, `setup`, `doctor`, `runs`, `sandbox`, `skills`, `install`, `export`, `surface`, `proof`, `retest`, `verify`, `source`, `review-diff`, `import-har`, `import-spec`, `import-scan`, `preflight`, `watch`, `memory`, `known`, `mcp`. |
-| `mcp_server.py` | MCP server with 58 tools for host agents. |
+| `mcp_server.py` | MCP server with 60 tools for host agents. |
 | `runviewer.py` | Read-only localhost web page that shows one run's live state. Masked and bounded, binds a loopback address only, renders text only. |
 | `memory.py` | Opt-in per-target notes carried across runs. Masked at write, wrapped as untrusted on recall, bounded and per-target. |
 | `importscan.py` | Offline parse of nmap, nuclei and ffuf result files into surface leads. Refuses XML entity and external-DTD declarations. |
@@ -586,8 +586,8 @@ Each pack is `data/skills/<slug>/SKILL.md` with YAML-style frontmatter (`name`,
 validates names against `^[a-z0-9][a-z0-9-]{0,63}$`, and returns the raw markdown
 through `load_skill`. `skill_index()` is included in the first message of the
 root loop, and scan and loop prompts tell the model to load only the matching
-packs, not all of them. 62 packs ship in the wheel:
-access-control-idor, active-directory-attack-paths, ai-agent-security,
+packs, not all of them. 63 packs ship in the wheel:
+`test-identity-provisioning`, access-control-idor, active-directory-attack-paths, ai-agent-security,
 api-security, api-surface-testing, argument-and-parser-edge-cases,
 authentication-jwt, binary-and-firmware-reversing, browser-security,
 business-logic-race, cache-host-header-redirect, clickjacking, cloud-and-secrets,
@@ -1202,7 +1202,7 @@ container is removed at shutdown or case switch. Docker being missing returns
 the existing sandbox error and the command never runs on the host.
 `kaiken_record_finding` wraps `Harness.record_finding`. `kaiken_skill` is
 read-only: an empty name returns the "Which tool, when" guide and the index of
-all 62 packs, and a name returns that pack text. `kaiken_prove` and `kaiken_set`
+all 63 packs, and a name returns that pack text. `kaiken_prove` and `kaiken_set`
 accept plain text list fields where the service supports them. The server
 lifespan and `kaiken mcp`'s try/finally call the cleanup hook, which closes the
 browser, removes the sandbox container, closes WebSocket sessions and stops the
