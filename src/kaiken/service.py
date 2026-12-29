@@ -96,6 +96,11 @@ WIDE_APPROVALS = {
         "Sandbox shell and Python traffic to in-scope hosts. That traffic is not checked for "
         "method or approval, and each connection uses one request from the budget."
     ),
+    "identity-provisioning": (
+        "Signing up for disposable third-party mailboxes and reading their inboxes, to create "
+        "test accounts on in-scope targets. That traffic goes to the mail provider, not the "
+        "target, and is not checked against scope.allow/deny."
+    ),
 }
 APPROVAL_FIELDS = ("title", "risk", "bug_class", "target", "why", "impact", "test_plan")
 EVIDENCE_ROLES = ("normal", "attack", "control", "repeat")

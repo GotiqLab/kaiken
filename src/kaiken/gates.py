@@ -248,7 +248,7 @@ def is_approved(case: dict[str, Any], scope: str) -> bool:
             continue
         approved_scope = str(approval.get("scope", ""))
         if approved_scope == scope:
-            if scope in ("fix", "http-write", "shell-network"):
+            if scope in ("fix", "http-write", "shell-network", "identity-provisioning"):
                 return True
             if hyp is not None and approval.get("hypothesis_fingerprint") == (
                 hypothesis_fingerprint(hyp)

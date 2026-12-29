@@ -847,6 +847,36 @@ def build_server(
         )
 
     @mcp.tool(annotations=networks)
+    def kaiken_provision_identity(label: str = "") -> str:
+        """Create a disposable mailbox for signing up a test account, when authenticated
+        testing needs one and none exists. Needs the identity-provisioning approval, the
+        same way shell-network does. Goes to the mail provider, not the target: not
+        scope-checked, no budget use. Returns provider, address, token for
+        kaiken_check_inbox. Never invent an email address; call this instead."""
+        from kaiken.identity import provision_mailbox
+
+        def action() -> str:
+            return _json(provision_mailbox(harness.case(), label=label))
+
+        return run(action)
+
+    @mcp.tool(annotations=networks)
+    def kaiken_check_inbox(provider: str, token: str, message_id: str = "") -> str:
+        """List messages in a mailbox kaiken_provision_identity made, or with message_id
+        read one message's sender, subject and body (a verification link or an OTP).
+        provider and token are what kaiken_provision_identity returned."""
+        from kaiken.identity import check_inbox, read_message
+
+        def action() -> str:
+            case = harness.case()
+            mailbox = {"provider": provider, "token": token}
+            if message_id:
+                return _json(read_message(case, mailbox, message_id))
+            return _json({"messages": check_inbox(case, mailbox)})
+
+        return run(action)
+
+    @mcp.tool(annotations=networks)
     def kaiken_http_replay(
         request_id: str,
         method: str = "",
