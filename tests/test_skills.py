@@ -69,6 +69,7 @@ EXPECTED = {
     "ssrf",
     "subdomain-takeover",
     "supply-chain-and-ci",
+    "test-identity-provisioning",
     "tooling-code-and-browser",
     "xss",
     "xxe",

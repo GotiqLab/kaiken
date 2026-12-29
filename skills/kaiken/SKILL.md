@@ -29,7 +29,7 @@ For a full autonomous run, use `kaiken scan` or `kaiken run`.
 
 Use `kaiken_sandbox` over MCP or `terminal` in the own loop for these ten tools
 inside the Docker sandbox. Over MCP, `kaiken_skill` with no name returns this
-guide and all 62 pack names in one call.
+guide and all 63 pack names in one call.
 Fill `{target_url}`, `{target_host}` and `{target_port}` with values recorded in
 scope. Scanner output is a lead, never proof. Proof needs a recorded attack and
 a distinct recorded control, or a code-decided check recorded by Kaiken. The
@@ -109,6 +109,8 @@ incomplete instead of treating them as clean.
 | Connect, send, receive or close a WebSocket | `kaiken_websocket` | - |
 | List or clear masked cookie jars | `kaiken_http_cookies` | - |
 | Log in a named user from `scope.identities` (private session) | `kaiken_http_login` | - |
+| Create a disposable test mailbox (needs identity-provisioning) | `kaiken_provision_identity` | - |
+| Read a disposable test mailbox created above | `kaiken_check_inbox` | - |
 | Compare a recorded owner request across named users (leads) | `kaiken_access_matrix` | - |
 | List routes and API paths in a site's JavaScript | `kaiken_js_routes` | - |
 | Scan local source for routes and risky-call leads (Lead, not proof) | `kaiken_source_routes` | `kaiken source PATH` |
@@ -460,7 +462,7 @@ The own loop uses the same tools and gates plus:
   out and same-origin read-only API-like requests join the surface ledger as
   untested. Controls come first in the element list with an explicit count of
   elements left out.
-- `load_skill` for built-in skill packs such as `expert-methodology`, `exploit-chaining`, `sql-injection` or `access-control-idor` (62 packs; load only the ones that fit)
+- `load_skill` for built-in skill packs such as `expert-methodology`, `exploit-chaining`, `sql-injection` or `access-control-idor` (63 packs; load only the ones that fit)
 - `spawn_agent`, `wait_agent` and `list_agents` for read-only parallel helpers
 
 Host agents connected over MCP should send target HTTP through
@@ -487,7 +489,7 @@ page-load request reports), `kaiken_oob` for the local callback listener
 (loopback only unless the server runs with `--oob-network`; optional reply
 fields set a validated custom reply or redirect), `kaiken_sandbox` for the
 read-only Docker sandbox (network off until a person records `shell-network`),
-and `kaiken_skill` for the "Which tool, when" guide and all 62 packs. Record a
+and `kaiken_skill` for the "Which tool, when" guide and all 63 packs. Record a
 lead, evidence, proof and report fields in one call with
 `kaiken_record_finding`. `kaiken mcp --tls-cert PATH` trusts one PEM or DER
 certificate for HTTPS tools and pins its SPKI hash in Chromium; `--header-env`,

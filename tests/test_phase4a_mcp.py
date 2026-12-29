@@ -94,6 +94,8 @@ NEW_TOOLS = {
     "kaiken_body_fields",
     "kaiken_request_scope",
     "kaiken_source_routes",
+    "kaiken_provision_identity",
+    "kaiken_check_inbox",
 }
 
 
@@ -688,7 +690,7 @@ def test_mcp_sandbox_tool_description_mentions_tools_guide_and_leads(tmp_path):
 
 def test_mcp_skill_returns_guide_and_pack_index_and_loads_one_pack(tmp_path):
     packs = skills_module.list_skills()
-    assert len(packs) == 62
+    assert len(packs) == 63
 
     async def scenario() -> None:
         server = build_server(tmp_path)
@@ -1124,11 +1126,11 @@ def test_mcp_tls_cert_reaches_http_tools_and_can_be_configured(tmp_path):
     asyncio.run(scenario())
 
 
-def test_mcp_tool_surface_is_58_with_grouped_toolbox(tmp_path):
+def test_mcp_tool_surface_is_60_with_grouped_toolbox(tmp_path):
     async def scenario() -> None:
         items = await _tools(build_server(tmp_path))
         names = {tool.name for tool in items}
-        assert len(items) == 58
+        assert len(items) == 60
         assert names == EXISTING_TOOLS | NEW_TOOLS
         by_name = {tool.name: tool for tool in items}
 
@@ -1376,7 +1378,7 @@ def test_mcp_tool_list_size_is_measured_and_bounded(tmp_path):
     if tools is None:
         tools = asyncio.run(server.list_tools())
     payload = json.dumps([tool.model_dump(mode="json", exclude_none=True) for tool in tools])
-    assert len(tools) == 58
+    assert len(tools) == 60
     assert len(payload) <= 56000, len(payload)
     assert len(INSTRUCTIONS) <= 700, len(INSTRUCTIONS)
     changelog = (Path(__file__).resolve().parents[1] / "CHANGELOG.md").read_text(encoding="utf-8")
@@ -1388,3 +1390,4 @@ def test_mcp_tool_list_size_is_measured_and_bounded(tmp_path):
     assert "53 tools" in changelog and "47,838" in changelog
     assert "54 tools" in changelog
     assert "58 tools" in changelog and "54,377" in changelog
+    assert "60 tools" in changelog and "55,876" in changelog
