@@ -214,9 +214,7 @@ class _CorsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         origin = self.headers.get("Origin", "")
         cookie = self.headers.get("Cookie", "")
-        self.server.seen.append(
-            {"path": self.path, "origin": origin, "cookie": "sid=" in cookie}
-        )
+        self.server.seen.append({"path": self.path, "origin": origin, "cookie": "sid=" in cookie})
         if self.path == "/profile-allowed":
             if "sid=LABCOOKIE" not in cookie:
                 self.send_response(401)
@@ -316,8 +314,7 @@ def test_cors_proof_reads_authenticated_response_and_blocks_wildcard(cors_lab):
     # The controlled origin was never contacted; only the in-scope API was.
     assert spy.seen == []
     assert any(
-        item["path"] == "/profile-allowed" and item["origin"] == spy.url
-        and item["cookie"]
+        item["path"] == "/profile-allowed" and item["origin"] == spy.url and item["cookie"]
         for item in server.seen
     )
     assert harness.case()["usage"]["http_requests"] == 3

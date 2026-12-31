@@ -180,7 +180,9 @@ def _resolve_identity(
             raise HarnessError(auth.identity_not_found_message(case))
     jar = ""
     if cookie_jar:
-        jar = tools._valid_jar_name(cookie_jar.strip() if isinstance(cookie_jar, str) else cookie_jar)
+        jar = tools._valid_jar_name(
+            cookie_jar.strip() if isinstance(cookie_jar, str) else cookie_jar
+        )
         if named is not None:
             expected = auth.session_jar_name(ident)
             if jar != expected:
@@ -296,12 +298,12 @@ def prepare(
     if controlled == api_origin:
         raise HarnessError("origin must be different from the API origin for a cross-origin proof")
     approved = (
-        _normalize_origin(approved_origin, "approved_origin")
-        if approved_origin
-        else api_origin
+        _normalize_origin(approved_origin, "approved_origin") if approved_origin else api_origin
     )
     if approved != api_origin and not in_scope(approved + "/", targets, denied):
-        raise HarnessError(f"refused: approved_origin {approved} is outside recorded scope or denied")
+        raise HarnessError(
+            f"refused: approved_origin {approved} is outside recorded scope or denied"
+        )
     if controlled == approved:
         raise HarnessError("origin must be different from the approved_origin control")
     denial = roe_denial(
@@ -468,7 +470,9 @@ def browser_checks(
                         {
                             "method": method,
                             "url": req_url,
-                            "resource_type": str(getattr(request, "resource_type", "") or "fetch")[:30],
+                            "resource_type": str(getattr(request, "resource_type", "") or "fetch")[
+                                :30
+                            ],
                         }
                     )
                     route.continue_()
@@ -577,9 +581,7 @@ def run(
     timeout: int = 0,
 ) -> str:
     if timeout and (
-        not isinstance(timeout, int)
-        or isinstance(timeout, bool)
-        or not 100 <= timeout <= 60_000
+        not isinstance(timeout, int) or isinstance(timeout, bool) or not 100 <= timeout <= 60_000
     ):
         raise HarnessError("timeout must be between 100 and 60000 milliseconds")
     plan = prepare(

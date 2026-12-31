@@ -101,9 +101,7 @@ def test_prepare_validates_scope_origin_identity_and_cookies(tmp_path):
             approved_origin="https://evil.test",
             cookie_jar="probe",
         )
-    plan = corsproof.prepare(
-        harness, url=API, origin="https://attacker.test/", cookie_jar="probe"
-    )
+    plan = corsproof.prepare(harness, url=API, origin="https://attacker.test/", cookie_jar="probe")
     assert plan.api_url == API
     assert plan.controlled_origin == "https://attacker.test"
     assert plan.approved_origin == "https://api.test"
@@ -148,9 +146,7 @@ def test_prepare_uses_named_identity_saved_cookie_jar(tmp_path):
     assert plan.cookie_jar == "user-alice"
     assert plan.cookies[0]["name"] == "sid"
     with pytest.raises(HarnessError, match="uses only its own saved session"):
-        corsproof.prepare(
-            harness, url=API, identity="alice", cookie_jar="probe"
-        )
+        corsproof.prepare(harness, url=API, identity="alice", cookie_jar="probe")
 
 
 def test_run_reports_authenticated_readable_fields_without_secrets(tmp_path, monkeypatch):
@@ -162,10 +158,7 @@ def test_run_reports_authenticated_readable_fields_without_secrets(tmp_path, mon
         "controlled_origin_unauthenticated": _check(False),
         "approved_origin_authenticated": _check(True, {"displayName": "string"}, 200),
     }
-    sent = {
-        name: [{"method": "GET", "url": API, "resource_type": "fetch"}]
-        for name in checks
-    }
+    sent = {name: [{"method": "GET", "url": API, "resource_type": "fetch"}] for name in checks}
     manager = FakeManager(checks, sent)
     text = corsproof.run(
         harness,
@@ -208,9 +201,7 @@ def test_run_wildcard_preflight_header_is_not_proof(tmp_path, monkeypatch):
     }
     manager = FakeManager(checks)
     result = json.loads(
-        corsproof.run(
-            harness, manager, url=API, origin="https://attacker.test", cookie_jar="probe"
-        )
+        corsproof.run(harness, manager, url=API, origin="https://attacker.test", cookie_jar="probe")
     )
     assert result["verdict"] == "blocked_by_browser"
     assert result["credential_dependent"] is False
@@ -247,7 +238,9 @@ def test_run_public_and_control_unclear_verdicts(tmp_path, monkeypatch):
         }
     )
     result = json.loads(
-        corsproof.run(harness2, unclear, url=API, origin="https://attacker.test", cookie_jar="probe")
+        corsproof.run(
+            harness2, unclear, url=API, origin="https://attacker.test", cookie_jar="probe"
+        )
     )
     assert result["verdict"] == "cross_origin_readable_control_unclear"
     assert result["approved_origin_control_readable"] is False
@@ -267,7 +260,9 @@ def test_run_budget_and_missing_browser_do_not_spend(tmp_path, monkeypatch):
     _jar(harness2)
     _available(monkeypatch, False, hint="pinned browser install hint")
     with pytest.raises(HarnessError, match="pinned browser install hint"):
-        corsproof.run(harness2, FakeManager({}), url=API, origin="https://attacker.test", cookie_jar="probe")
+        corsproof.run(
+            harness2, FakeManager({}), url=API, origin="https://attacker.test", cookie_jar="probe"
+        )
     assert harness2.case()["usage"]["http_requests"] == 0
 
 
@@ -277,7 +272,9 @@ def test_run_refuses_closed_case_and_disabled_browser(tmp_path, monkeypatch):
     _available(monkeypatch)
     harness.close("done")
     with pytest.raises(HarnessError, match="closed"):
-        corsproof.run(harness, FakeManager({}), url=API, origin="https://attacker.test", cookie_jar="probe")
+        corsproof.run(
+            harness, FakeManager({}), url=API, origin="https://attacker.test", cookie_jar="probe"
+        )
     harness2 = _harness(tmp_path / "disabled")
     _jar(harness2)
     with pytest.raises(HarnessError, match="browser tool is disabled"):
@@ -458,9 +455,7 @@ def _install_fake_playwright(monkeypatch, state):
 def test_browser_session_cors_proof_uses_isolated_contexts_and_routes(tmp_path, monkeypatch):
     harness = _harness(tmp_path)
     _jar(harness)
-    plan = corsproof.prepare(
-        harness, url=API, origin="https://attacker.test", cookie_jar="probe"
-    )
+    plan = corsproof.prepare(harness, url=API, origin="https://attacker.test", cookie_jar="probe")
     state = {
         "api": API,
         "evaluate": lambda page_url, cookies: {
