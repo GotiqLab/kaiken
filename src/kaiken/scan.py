@@ -357,22 +357,22 @@ def build_scan_plan(
 
 APPROACH_TASK_LINES: dict[str, str] = {
     "hybrid": (
-        "Approach: hybrid. Map cheaply with js_routes and surface_sweep, then use expert "
-        "reasoning and chaining on the interesting results. Keep both streams in the case."
+        "Approach: hybrid. Map cheaply with js_routes and surface_sweep, then reason and chain on "
+        "the best results. Form your own leads where tools are quiet; use allowed techniques when "
+        "they fall short and report sanitized gaps."
     ),
     "tool": (
-        "Approach: tool-first. Let deterministic tools drive: js_routes, surface_sweep, "
-        "http_diff, http_replay, http_history and the OOB listener in compact batches. "
-        "Start with load_skill for api-surface-testing and scan-strategies when they fit. "
-        "Replay only suspect request IDs and keep reasoning short. Proof, coverage and gates "
-        "still apply."
+        "Approach: tool-first. Drive with js_routes, surface_sweep, http_diff, http_replay, "
+        "http_history and OOB in compact batches; replay only suspect request IDs. Form your "
+        "own hypotheses when tools fall short and chain further with allowed techniques. "
+        "Proof, coverage and gates still apply."
     ),
     "chain": (
-        "Approach: prompt-chaining. Reason from evidence: start with load_skill for "
-        "exploit-chaining and expert-methodology, then load matching bug-class packs. Build "
-        "explicit multi-step chains from small observations (js_routes shows which calls the "
-        "front end makes), and test one link at a time with request IDs. Keep each broken "
-        "boundary as its own finding. Proof, coverage and gates still apply."
+        "Approach: prompt-chaining. Load exploit-chaining, expert-methodology and matching "
+        "bug-class packs. Build multi-step chains from small observations (js_routes shows "
+        "front-end calls), test one link at a time with request IDs, and try allowed "
+        "techniques when no tool fits. Keep each broken boundary its own finding; report "
+        "sanitized tool gaps."
     ),
 }
 
@@ -416,81 +416,87 @@ def plan_task(plan: ScanPlan) -> str:
             "requests, so use them to test authenticated surface."
         )
     lines.append(
-        "Before you pick leads, call load_skill for the packs that fit (expert-methodology, "
-        "recon-and-attack-surface, api-surface-testing and the matching bug-class pack). Load "
-        "only a few relevant packs, not all of them."
+        "Tools are accelerators, not limits: form your own hypotheses, use allowed HTTP, browser, "
+        "sandbox, Python, curl or source when no named tool fits, and chain observations or revisit "
+        "leads on new evidence. Missing reusable capability? Try it safely, report the gap in your "
+        "summary with a synthetic example and no target details; with `gh`, open a sanitized issue "
+        "at GotiqLab/kaiken. Never include target hostnames, URLs, IPs, customer data, credentials, "
+        "cookies, screenshots or findings."
+    )
+    lines.append(
+        "Before picking leads, call load_skill for the packs that fit (expert-methodology, "
+        "recon-and-attack-surface, api-surface-testing, matching bug-class). Load only a few "
+        "relevant packs."
     )
     lines.append(
         "If a target returns a near-empty HTML shell (a single-page app), do not stop. Fetch "
-        "the same-origin script and asset URLs with http_request and read them for routes and "
-        "backend endpoints. Use the scope-checked browser (snapshot and evaluate) to render "
-        "client-side routes. Try likely read-only public routes such as login, register and "
-        "password reset as GET before closing. Disabling the sandbox does not disable this: "
-        "http_request and the browser stay available. Stay read-only and in scope."
+        "the same-origin script and asset URLs with http_request for routes and endpoints, "
+        "render routes with the browser (snapshot, evaluate), and try likely "
+        "read-only GET routes such as login, register and password reset before closing. "
+        "Disabling the sandbox does not disable this: http_request and the browser stay "
+        "available. Stay read-only and in scope."
     )
     lines.append(
-        "If a response links API docs (an OpenAPI or Swagger spec, or a docs field or URL), "
-        "fetch and read them for the real endpoints, parameters and headers. Do not close a "
-        "target as empty without reading any docs it advertises."
+        "If a response links API docs (OpenAPI or Swagger spec, docs field or URL), fetch and "
+        "read them for real endpoints, parameters and headers. Do not close a target as empty "
+        "without reading any docs it advertises."
     )
     lines.append(
-        "After you fetch API docs, call kaiken_surface for the ledger and then surface_sweep. "
-        "surface_sweep probes untested read-only endpoints in one logged call (benign literal "
-        "for {param} values) and returns one compact line per endpoint: status, size, record "
-        "count and sensitive field names (never values). Fetch /robots.txt and /sitemap.xml "
-        "early when in scope. Use http_replay on a suspect request id to read a body, or "
-        "kaiken_surface_skip with an honest reason only when an endpoint cannot be tested "
-        "safely. Never probe a GET path that clearly changes state; the gate blocks until "
-        "every endpoint is tested or skipped."
+        "After fetching API docs, call kaiken_surface for the ledger and then surface_sweep. "
+        "surface_sweep probes untested read-only endpoints in one logged call (benign {param} "
+        "values) and returns one compact line per endpoint: status, size, record count and "
+        "sensitive field names, never values. Fetch /robots.txt and /sitemap.xml early when in "
+        "scope. Replay suspect ids with http_replay, or use kaiken_surface_skip with an honest "
+        "reason only when an endpoint cannot be tested safely. Never probe a GET path that clearly "
+        "changes state; the gate blocks until all are tested or skipped."
     )
     lines.append(
-        "After you probe, review every tested endpoint that returned HTTP 2xx. If it exposes "
-        "user account data, credentials or private records without authorization, add and "
-        "prove its own hypothesis for that endpoint. Replay a suspect request id to confirm "
-        "and redact, then record the finding. A tested endpoint with sensitive data and no "
-        "hypothesis is an unrecorded finding, not coverage."
+        "After probing, review every tested endpoint that returned HTTP 2xx. If it exposes "
+        "account data, credentials or private records without authorization, add and prove "
+        "its own hypothesis for that endpoint. Replay a suspect id to confirm and redact, then "
+        "record it. A tested endpoint with sensitive data and no hypothesis is an unrecorded "
+        "finding, not coverage."
     )
     lines.append(
-        "Use compact tools. http_diff compares two recorded "
-        "requests from different sessions or roles. A tool result is a lead until you record a "
-        "hypothesis, evidence and proof naming the effect and request IDs."
+        "Use compact tools: http_diff compares two recorded requests from different sessions "
+        "or roles. A tool result is a lead until you record a hypothesis, evidence and proof "
+        "with the effect and request IDs."
     )
     lines.append(
-        "Enumerate the read-only endpoints and leads you discover, and add one hypothesis per "
-        "distinct plausible issue (up to three per playbook) with its own severity. Prove "
-        "every finding that holds up and resolve the weak ones honestly. Do not stop after the "
-        "first finding. The report covers the strongest finding in full, and every other "
-        "proven hypothesis is included automatically with its own severity, proof and "
-        "evidence."
+        "Enumerate leads and read-only endpoints you discover, and add one hypothesis per "
+        "distinct plausible issue (up to three per playbook) with its own severity. Prove what "
+        "holds up and resolve weak leads honestly. Do not stop after the first finding. The "
+        "report covers the strongest finding in full; every other proven hypothesis is "
+        "included automatically with its own severity, proof and evidence."
     )
     lines.append(
         "Keep one distinct issue per hypothesis. Do not bundle separate endpoints or bug "
-        "classes into one lead. Every issue you claim as proven needs its own hypothesis, proof "
-        "sentence and its own redacted evidence from the requests that show it. If you find "
-        "more than one issue, record evidence for each distinct issue, up to three proven "
-        "hypotheses, and resolve or note the rest honestly. Different endpoints that expose "
-        "different data sets are separate findings, even with one root cause. Do not leave an "
-        "issue you observed unevidenced or folded into another lead."
+        "classes into one lead. Every proven issue needs its own hypothesis, proof sentence "
+        "and its own redacted evidence from the requests that show it. Record evidence per "
+        "distinct issue (up to three proven) and note or resolve the rest. Different endpoints "
+        "that expose different data sets are separate findings, "
+        "even with one root cause. Do not leave an issue you observed unevidenced or folded "
+        "into another lead."
     )
     lines.append(
         "For access-control leads, probe the identity itself. When an endpoint trusts a "
-        "caller-controlled identity, id, role or header (for example X-User, X-Admin or a role "
-        "flag), send read-only GET requests with at least two distinct plausible values: the "
-        "documented or benign value, another user's identity, and the privileged or truthy "
-        "value the docs advertise. A 401 or 403 from an absent or invalid credential does not "
-        "rule out the lead: another user's id or a client-supplied header may still be trusted. "
-        "Documented header or parameter values with GET are read-only and allowed when "
-        "authorisation covers access-control testing. Never send write verbs or change state. "
-        "Resolve an access-control lead as weak only after these variations genuinely fail."
+        "caller-controlled identity, id, role or header (X-User, X-Admin, role flag), send "
+        "read-only GETs with at least two distinct plausible values: the documented or benign "
+        "value, another user's identity, and the privileged or truthy value the docs advertise. A "
+        "401 or 403 from an absent or invalid credential does not rule out the lead: another "
+        "user's id or a client-supplied header may still be trusted. GET header or parameter "
+        "values are read-only and allowed when authorisation covers access-control testing. Never "
+        "send write verbs or change state. Resolve the lead as weak only after these variations "
+        "fail."
     )
     lines.append(
         "A URL, fetch, proxy, webhook, callback or link parameter is a read-only SSRF lead. "
-        "Point one at a single in-scope or loopback target URL with GET and check whether it "
-        "fetches internal paths or returns data it should not. Never send traffic to an "
-        "out-of-scope host and never use write verbs. For blind SSRF, XSS, XXE or "
-        "command-injection leads, use oob_start, oob_new_url and oob_poll. A callback with "
-        "your token is strong evidence; no callback does not prove the input is safe, and the "
-        "target must reach the advertised URL."
+        "Point one at a single in-scope or loopback target URL with GET and check for internal "
+        "data. Never send traffic to an "
+        "out-of-scope host or use write verbs. For blind SSRF, XSS, XXE or command-injection "
+        "leads, use oob_start, oob_new_url and oob_poll. A callback with your token is strong "
+        "evidence; no callback does not prove the input safe, and the target must reach the "
+        "advertised URL."
     )
     lines.append(
         "When you prove a lead, include concise steps to reproduce, a fix and a verification "
@@ -501,15 +507,14 @@ def plan_task(plan: ScanPlan) -> str:
         "the areas you skipped and why. No finding in an area is not a clean bill of health."
     )
     lines.append(
-        "Work through the Kaiken stages: map the system, pick leads, prove them with real "
-        "evidence, then write and record the report. Resolve weak leads honestly and record "
-        "coverage limits. Do not stop before the report is recorded unless a user-only "
-        "decision blocks you."
+        "Work through the Kaiken stages: map, pick leads, prove with evidence, report. Resolve weak "
+        "leads and record coverage limits. Do not stop before the report is recorded unless a "
+        "user-only decision blocks you."
     )
     lines.append(
         "Once the report is recorded or the case is closed, stop and give the final summary. "
-        "Fix and retest are optional stages: do not enter them on this scan unless the "
-        "operator instruction above explicitly asks for a fix or a retest."
+        "Fix and retest are optional stages; enter them only if the operator instruction asks "
+        "for a fix or retest."
     )
     return "\n".join(lines)
 

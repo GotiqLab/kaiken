@@ -22,6 +22,11 @@ description: "Load when choosing scan depth or approach: quick, standard, deep, 
 - **Hybrid (`--approach hybrid`, default):** run surface sweep and probes to map cheaply, then use chain reasoning on the interesting lines and keep both streams in the case. Best default for unfamiliar targets.
 - The approach changes guidance, not safety. Scope, budget, approvals, surface ledger, logging and proof gate apply in every mode.
 
+## Self-directed and tool gaps
+- Every approach is self-directed: tools are accelerators, not limits. Form hypotheses from evidence, use allowed HTTP, browser, sandbox, Python, curl or source techniques when no named tool fits, and chain observations or revisit leads on new evidence.
+- A compact tool result or a missed sweep is a lead to expand, not the end of the test. After the tools stop, probe the next hypothesis with the smallest allowed request or a small script.
+- If a reusable capability is missing, try the technique safely, report the gap in your summary with a synthetic example and no target details, and with `gh` open a sanitized issue/PR at GotiqLab/kaiken (see `expert-methodology`).
+
 ## Choosing with a budget
 - Small budget or simple API: quick + tool.
 - Unknown app with login or multi-step flows: standard + hybrid, or standard + chain when token budget allows deeper reasoning.

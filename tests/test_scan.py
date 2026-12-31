@@ -360,9 +360,20 @@ def test_plan_task_and_finding_thresholds(tmp_path):
     tool_task = plan_task(_plan(tmp_path, approach="tool"))
     assert "Approach: tool-first." in tool_task
     assert "surface_sweep, http_diff" in tool_task
+    assert "Form your own hypotheses when tools fall short" in tool_task
+    assert "chain further with allowed techniques" in tool_task
     chain_task = plan_task(_plan(tmp_path, approach="chain"))
     assert "Approach: prompt-chaining." in chain_task
     assert "exploit-chaining" in chain_task
+    assert "try allowed techniques when no tool fits" in chain_task
+    assert "report sanitized tool gaps" in chain_task
+    # Tools are accelerators: keep testing past the named tools and report reusable gaps.
+    assert "Tools are accelerators, not limits" in task
+    assert "form your own hypotheses" in task
+    assert "chain observations or revisit leads on new evidence" in task
+    assert "report the gap in your summary with a synthetic example and no target details" in task
+    assert "Never include target hostnames, URLs, IPs, customer data, credentials, cookies" in task
+    assert "screenshots or findings" in task
     # Multi-finding: enumerate leads, one hypothesis each, prove all, do not stop at the first.
     assert "one hypothesis per distinct plausible issue" in task
     assert "Do not stop after the first finding" in task

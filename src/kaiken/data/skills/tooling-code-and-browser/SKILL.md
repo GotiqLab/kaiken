@@ -98,6 +98,11 @@ rg -n "login_required|require_role|check_owner|raw_sql|child_process|eval\(" /wo
 - Outputs dialogs, console messages, page errors and page-load requests masked and labelled untrusted. Capture storage keys only when relevant and redact tokens and personal data.
 - Restore page state you change and do not register persistent service workers or caches.
 
+## Self-directed fallback
+- When no named tool fits, write the smallest technique that does: an exact `http_request`, a `python_exec` or `terminal` script using the standard library or curl, a browser `evaluate` read, or a source search. Keep it inside recorded scope, budget and approvals.
+- Do not stop because a tool returned a lead or nothing. Turn an observation into the next concrete question and test one link at a time. Revisit an earlier lead when new evidence changes it.
+- A missing reusable capability is a tool gap: try the technique safely first, then describe it in your summary with a synthetic example and no target details (follow `expert-methodology`; `gh` issue/PR to GotiqLab/kaiken when available).
+
 ## Proof rule
 - A scanner hit, code pattern, script print or browser observation is a lead until it shows the broken security boundary with a control.
 - Proof is one of: a recorded request and response showing the unauthorized data or action; a regression script that fails on the vulnerable build and passes on the fixed build with the control branch still passing; or a browser-observed effect such as a dialog, DOM change or callback that a clean control does not produce.

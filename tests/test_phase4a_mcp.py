@@ -1239,6 +1239,9 @@ def test_mcp_instructions_trimmed_and_keep_safety_rules():
         "private",
         "untrusted",
         "log",
+        "tools are accelerators",
+        "form hypotheses, chain evidence",
+        "report sanitized gaps (no target details)",
     ):
         assert phrase in text, phrase
 

@@ -19,6 +19,13 @@ description: "Load at the start of an assessment for planning, source-aware thin
 5. **Triage:** try to disprove your own finding. Check severity, dedupe and whether a protected resource or state was truly reached.
 6. **Report:** record coverage, skips and limits. Another tester should be able to reproduce every finding from your steps.
 
+## Self-directed method
+- Tools are accelerators, not boundaries. They supply leads and speed; they do not choose the test for you.
+- Form hypotheses from what you see: a response field, error wording, route name, script, source line or auth behaviour.
+- Use any allowed technique when no named tool fits: `http_request` or `kaiken_http_request` for exact methods, headers and bodies; the browser for client-rendered flows; the sandbox for Python, curl, a small parser or a differential script; source search for guards and sinks. Stay inside recorded scope, budget and approval rules.
+- Chain observations into longer tests and revisit open leads when new evidence changes them. `exploit-chaining` has the chain proof levels.
+- Try the safe technique before calling it impossible. If a reusable capability is genuinely missing, follow the tool-gap protocol below.
+
 ## Source-aware thinking
 - If source code is in the workspace, trace each route through middleware, authorization decorators, validators and data access before testing.
 - Make a list of missing or weak checks, then confirm each one with a real request. Source review is a map, not proof.
@@ -39,6 +46,7 @@ description: "Load at the start of an assessment for planning, source-aware thin
 - SSRF plus cloud metadata or internal admin routes can become data access or credentials.
 - Weak session or reset flow plus user enumeration can become account takeover.
 - Keep every link in the chain as its own observation with its own request id before claiming the combined impact.
+- Chain prompts as well as requests: after each result, write the next smallest question the evidence raises and test it. Keep the chain in the case so a later turn or helper can continue it.
 
 ## Token and time discipline
 - One compact batch beats many single calls: use `surface_sweep` for the untested read-only surface and `http_diff` for two-request comparisons.
@@ -60,6 +68,13 @@ description: "Load at the start of an assessment for planning, source-aware thin
 - Check each proven finding: what exact rule broke, what did the server return, what is the impact, what is the smallest fix, how would a retest confirm the fix?
 - Check each untested endpoint: test it or skip it with a reason.
 - Check coverage notes: what was tested, what was skipped and why, and the honest statement that no finding in an area is not a clean bill of health.
+
+## Tool gaps
+- Name the reusable capability, not the target: for example "decode and compare signed cookie formats across two sessions".
+- State what generic technique you tried, why the current tools fell short, a minimal synthetic example with fake values, and the smallest suggested change.
+- Try the technique safely first with allowed tools or sandbox code; a tool gap is not a reason to skip a lawful test.
+- Report it in your final summary. With `gh` available and allowed, open a sanitized issue in GotiqLab/kaiken (the tool-gap template covers the fields); open a PR only from a local checkout with passing tests.
+- Never include target hostnames, URLs, IPs, customer data, credentials, cookies, screenshots, request IDs or findings in an upstream issue or PR.
 
 ## With Kaiken
 - Tools: `kaiken_status`, `kaiken_next`, `kaiken_surface`, `surface_sweep` (MCP: `kaiken_surface_sweep`), `http_diff` (MCP: `kaiken_http_diff`), `http_request` (MCP: `kaiken_http_request`), `js_routes` (MCP: `kaiken_js_routes`), `crawl_site` (MCP: `kaiken_crawl`), `spawn_agent` (read-only helpers), `load_skill`.

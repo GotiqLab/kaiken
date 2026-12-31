@@ -44,6 +44,11 @@ A task without a basis or completion evidence is not ready. Do not run it.
 - Complete when the completion evidence is captured, not when the budget runs out or the model feels done.
 - If blocked by scope, approval, missing credentials or unreachable target, record the exact blocker and move to the next ready task.
 
+## Self-directed retries and tool gaps
+- A tool result is an observation, not the boundary of the task. If the planned tool cannot answer the question, form the next hypothesis and try another allowed technique (HTTP request, browser, sandbox Python or curl, source read) inside the same scope and approval.
+- Chain the result into the next task: write the new question and its basis before testing it.
+- If a reusable capability is missing, try the technique safely anyway, close the task with the limit noted, and report the gap in the summary with a synthetic example and no target details. With `gh` available, open a sanitized issue/PR at GotiqLab/kaiken.
+
 ## Memory and trace
 - Append-only events and case fields are the memory. Every turn and tool result is recorded with IDs.
 - Keep the map, hypotheses, evidence, coverage and report fields current so a fresh run can resume from state instead of asking for history.

@@ -724,6 +724,67 @@ def test_skill_guides_state_pack_count_and_match():
     assert "all 46" not in main
 
 
+def test_self_directed_method_and_sanitized_tool_gap_protocol():
+    def flat(value: str) -> str:
+        return " ".join(value.split())
+
+    main_raw = (ROOT / "src" / "kaiken" / "data" / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    main = flat(main_raw)
+    assert "## Self-directed testing and tool gaps" in main_raw
+    assert "Tools speed up the work; the method belongs to the tester." in main
+    assert "chain observations" in main.lower()
+    assert "Never include target hostnames, URLs, IPs, customer data" in main
+    assert "GotiqLab/kaiken" in main
+    assert "synthetic values" in main.lower()
+
+    expert = flat(skill_text("expert-methodology"))
+    assert "## Self-directed method" in expert
+    assert "## Tool gaps" in expert
+    assert "Tools are accelerators, not boundaries" in expert
+    assert "Never include target hostnames, URLs, IPs, customer data" in expert
+    assert "GotiqLab/kaiken" in expert
+    assert "synthetic example with fake values" in expert
+
+    chaining = flat(skill_text("exploit-chaining"))
+    assert "## Prompt chaining" in chaining
+    assert "next smallest question" in chaining
+    assert "tool-gap protocol" in chaining
+
+    strategies = flat(skill_text("scan-strategies"))
+    assert "Every approach is self-directed" in strategies
+    assert "tools are accelerators, not limits" in strategies.lower()
+    assert "report the gap in your summary" in strategies
+
+    tooling = flat(skill_text("tooling-code-and-browser"))
+    assert "## Self-directed fallback" in tooling
+    assert "When no named tool fits" in tooling
+    assert "describe it in your summary" in tooling
+
+    planner = flat(skill_text("planner-executor-discipline"))
+    assert "## Self-directed retries and tool gaps" in planner
+    assert "try the technique safely anyway" in planner
+    assert "sanitized issue/PR at GotiqLab/kaiken" in planner
+
+    template = (ROOT / ".github" / "ISSUE_TEMPLATE" / "tool_gap.md").read_text(encoding="utf-8")
+    for heading in (
+        "## Capability needed",
+        "## Minimal synthetic example",
+        "## Suggested change",
+        "## Sanitization checklist",
+    ):
+        assert heading in template, heading
+    assert "No target hostnames, URLs, IPs, domains or ports" in template
+    assert "No customer data, credentials, cookies, tokens or session values" in template
+    assert "No screenshots, request IDs, findings or report excerpts" in template
+
+    contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "## Reporting a tool gap" in contributing
+    assert "Never include target hostnames, URLs, IPs, customer data" in contributing
+    assert "synthetic example" in contributing
+    config = (ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml").read_text(encoding="utf-8")
+    assert "blank_issues_enabled: false" in config
+
+
 # Tool names and example calls in the packs, checked against the registered schemas.
 
 

@@ -899,6 +899,8 @@ def test_child_prompt_requires_clear_task_and_honest_sections():
         "What is false or not proven",
         "What changed",
         "What is next",
+        "Form hypotheses, chain evidence; try allowed techniques when tools fall short",
+        "missing reusable tools (sanitized, no target details)",
     ):
         assert phrase in flat, phrase
     assert len(CHILD_SYSTEM_PROMPT) <= 673

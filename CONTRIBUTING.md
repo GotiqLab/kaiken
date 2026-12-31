@@ -50,6 +50,19 @@ Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
   to the provider the user chose and the targets the user put in scope; tests
   use a local mock server and fake sandbox or browser backends.
 
+## Reporting a tool gap
+
+When a security technique is reusable but Kaiken has no tool, pack note or
+checker for it, open a sanitized [tool gap issue](https://github.com/GotiqLab/kaiken/issues/new?template=tool_gap.md)
+or send a pull request. Describe the capability, the generic technique, why the
+existing tools fell short, a minimal synthetic example and the suggested change.
+
+Never include target hostnames, URLs, IPs, customer data, credentials, cookies,
+screenshots, request IDs or findings. Use fake values only. Agents follow the
+same rule: try the technique safely first, note the gap in the run summary and
+file upstream only when `gh` is available (pull requests only from a local
+checkout with passing tests).
+
 ## Layout
 
 | Path | What is there |

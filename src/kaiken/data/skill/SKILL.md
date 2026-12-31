@@ -373,6 +373,50 @@ Use the same choice in your own work as the CLI offers:
   flows, business logic and ambiguous apps.
 - **Hybrid:** combine both. Default for an unfamiliar target.
 
+In all three approaches, tools are accelerators, not boundaries: form your own
+hypotheses, chain observations or revisit leads on new evidence, and use any
+allowed HTTP, browser, sandbox, Python, curl or source technique when no named
+tool fits. Report a missing reusable capability with the tool-gap protocol
+below.
+
+## Self-directed testing and tool gaps
+
+Tools speed up the work; the method belongs to the tester. In every effort:
+
+- Form your own hypotheses from the evidence, not only from what a tool reports.
+  Read responses, scripts, docs and source, then ask what the server trusts from
+  the client.
+- Use any allowed technique when no named tool fits: scope-checked
+  `http_request` or `kaiken_http_request` for exact methods, headers and bodies;
+  the browser for client-rendered flows; the sandbox for Python, curl, a small
+  parser or a differential script; source search for guards and sinks. Every
+  call or script still stays inside recorded scope, budget and approval rules.
+- Chain observations: a leaked id, token, path or error message is a lead for
+  the next request. Revisit open leads and earlier hypotheses when new evidence
+  changes what they mean. `exploit-chaining` has the proof levels.
+- Try the technique safely first. If a needed capability is missing, do not
+  stop or claim the test is impossible. Record what you tried and whether it
+  worked.
+
+When no tool fits and the missing capability would be reusable, report a tool
+gap:
+
+1. Describe the capability, not the target: for example "decode and compare
+   signed cookie formats across two sessions", not "test acme.example".
+2. State the generic technique you tried and why the current tools fell short.
+3. Give a minimal synthetic example with fake values.
+4. Suggest the smallest change: a skill pack note, a tool flag or a new check.
+
+Sanitize before sharing. Never include target hostnames, URLs, IPs, customer
+data, credentials, cookies, screenshots, request IDs or findings in an upstream
+issue or pull request. Use only synthetic values.
+
+Report the gap in your final summary. If `gh` is available and you are allowed
+to file it upstream, open a sanitized issue in `GotiqLab/kaiken` (the tool-gap
+issue template covers the fields). Open a pull request only from a local checkout
+of Kaiken with tests passing for the change. Otherwise leave the note in the
+summary for the user.
+
 ## Kaiken's own loop
 
 Kaiken can also drive the case itself, without a host agent:
