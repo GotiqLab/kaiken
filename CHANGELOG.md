@@ -5,6 +5,19 @@ own alpha track.
 
 ## Unreleased
 
+- New optional browser-backed authenticated CORS proof, `kaiken_cors_proof` in
+  MCP and `cors_proof` in the own loop. It opens synthetic pages at a controlled
+  origin (never contacted) and an approved origin (default the API origin), then
+  runs one in-scope GET with a named identity's cookie jar, one unauthenticated
+  control and one approved-origin control in isolated browser contexts. It
+  reserves 3 requests, logs in-scope reads as browser traffic, reports readable
+  field names/types only (never response values or cookies), and treats a
+  wildcard preflight header as insufficient. Missing browser extras return the
+  pinned install command and `kaiken doctor` guidance; `kaiken doctor` and the
+  main skill now point at the availability check. MCP now has 61 tools; the
+  grouped tool list measures 60 tools / 55,876 chars -> 61 tools / 57,129 chars
+  (+1,253, +2.2%). The own loop has 52 tools, or 57 with subagents. The skill
+  pack library stays at 63 packs (the CORS pack gained the workflow).
 - Five fixes to features that were there but broken or weak:
   - The CI example pins the `kaiken-scan` action to a commit that includes it. The
     action landed after the `v0.8.0` tag, so `@v0.8.0` failed for anyone copying it.

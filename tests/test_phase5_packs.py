@@ -129,6 +129,7 @@ MCP_TOOLS = {
     "kaiken_http_login",
     "kaiken_access_matrix",
     "kaiken_browser",
+    "kaiken_cors_proof",
     "kaiken_oob",
     "kaiken_sandbox",
     "kaiken_skill",

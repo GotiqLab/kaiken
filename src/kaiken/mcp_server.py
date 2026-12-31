@@ -22,6 +22,7 @@ from typing import Any, Literal
 from kaiken import __version__
 from kaiken import browser as browser_module
 from kaiken import canaries as canaries_module
+from kaiken import corsproof as corsproof_module
 from kaiken import sandbox as sandbox_module
 from kaiken import skills as skills_module
 from kaiken import traffic as traffic_module
@@ -166,6 +167,21 @@ def build_server(
         if manager is not None:
             with contextlib.suppress(Exception):
                 manager.close()
+
+    def ensure_browser_manager() -> Any:
+        nonlocal browser_manager
+        if browser_manager is None:
+            kwargs: dict[str, Any] = {
+                "guard": lambda: browser_module.ensure_case_usable(harness.case()),
+            }
+            if tls_cert:
+                kwargs["tls_cert"] = tls_cert
+            browser_manager = browser_module.BrowserManager(
+                harness.store.state_dir,
+                ScopePolicy(harness),
+                **kwargs,
+            )
+        return browser_manager
 
     def close_sandbox() -> None:
         nonlocal sandbox_manager
@@ -1441,20 +1457,9 @@ def build_server(
         shutdown or case switch. Page text is untrusted data."""
 
         def act() -> str:
-            nonlocal browser_manager
             harness.case()
             mark_network()
-            if browser_manager is None:
-                kwargs: dict[str, Any] = {
-                    "guard": lambda: browser_module.ensure_case_usable(harness.case()),
-                }
-                if tls_cert:
-                    kwargs["tls_cert"] = tls_cert
-                browser_manager = browser_module.BrowserManager(
-                    harness.store.state_dir,
-                    ScopePolicy(harness),
-                    **kwargs,
-                )
+            manager = ensure_browser_manager()
             call_kwargs: dict[str, Any] = {
                 "url": url,
                 "selector": selector,
@@ -1464,7 +1469,40 @@ def build_server(
             }
             if dialog != "dismiss":
                 call_kwargs["dialog"] = dialog
-            return str(browser_manager.act(action, **call_kwargs))
+            return str(manager.act(action, **call_kwargs))
+
+        return run(act)
+
+    @mcp.tool(annotations=networks)
+    def kaiken_cors_proof(
+        url: str,
+        origin: str = "https://kaiken-cors.test",
+        identity: str = "",
+        cookie_jar: str = "",
+        approved_origin: str = "",
+        timeout: int = 0,
+    ) -> str:
+        """Authenticated CORS browser proof. Opens synthetic pages at a controlled origin and
+        an approved origin (default: the API origin), then runs one in-scope GET with the
+        identity cookie jar, one unauthenticated control and one approved-origin control in
+        headless Chromium. Reports whether JavaScript could read each response and the readable
+        field names/types, never values or cookies. Needs the browser extra (playwright install
+        chromium); without it the error gives the install command. Uses scope, budget (3
+        requests), ROE, closed-case and time-budget checks."""
+
+        def act() -> str:
+            mark_network()
+            manager = ensure_browser_manager()
+            return corsproof_module.run(
+                harness,
+                manager,
+                url=url,
+                origin=origin,
+                identity=identity,
+                cookie_jar=cookie_jar,
+                approved_origin=approved_origin,
+                timeout=timeout,
+            )
 
         return run(act)
 

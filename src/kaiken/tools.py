@@ -858,6 +858,7 @@ def _store_response_cookies(
                     "host": host,
                     "secure": bool(morsel["secure"]),
                     "httponly": bool(morsel["httponly"]),
+                    "samesite": str(morsel["samesite"] or "").strip().lower()[:20],
                 }
                 changed = True
         if changed:
@@ -917,6 +918,7 @@ def _http_cookies(harness: Harness, *, action: str = "list", jar: str = "") -> s
                     "host": record.get("host", ""),
                     "secure": bool(record.get("secure")),
                     "httponly": bool(record.get("httponly")),
+                    "samesite": str(record.get("samesite") or ""),
                 }
             )
         jars.append({"name": name, "cookies": cookies})
@@ -6054,6 +6056,34 @@ def _browser_act(
     )
 
 
+def _cors_proof(
+    harness: Harness,
+    options: ToolOptions,
+    *,
+    url: str,
+    origin: str = "https://kaiken-cors.test",
+    identity: str = "",
+    cookie_jar: str = "",
+    approved_origin: str = "",
+    timeout: int = 0,
+) -> str:
+    from kaiken import corsproof
+
+    manager = options.browser
+    if manager is None:
+        raise HarnessError("browser tool is disabled for this run")
+    return corsproof.run(
+        harness,
+        manager,
+        url=url,
+        origin=origin,
+        identity=identity,
+        cookie_jar=cookie_jar,
+        approved_origin=approved_origin,
+        timeout=timeout,
+    )
+
+
 def _spawn_agent(options: ToolOptions, task: str, skills: str = "", name: str = "") -> str:
     pool = options.agents
     if pool is None:
@@ -7414,6 +7444,33 @@ def build_tools(harness: Harness, options: ToolOptions | None = None) -> list[To
                     timeout=timeout,
                     dialog=dialog,
                     harness=harness,
+                )
+            ),
+        ),
+        Tool(
+            "cors_proof",
+            "Authenticated CORS browser proof: 3 in-scope GETs, field names only.",
+            _object_schema(
+                {
+                    "url": {"type": "string"},
+                    "origin": {"type": "string"},
+                    "identity": {"type": "string"},
+                    "cookie_jar": {"type": "string"},
+                    "approved_origin": {"type": "string"},
+                    "timeout": {"type": "integer", "minimum": 0, "maximum": 60000},
+                },
+                ["url"],
+            ),
+            lambda url, origin="https://kaiken-cors.test", identity="", cookie_jar="", approved_origin="", timeout=0: (
+                _cors_proof(
+                    harness,
+                    opts,
+                    url=url,
+                    origin=origin,
+                    identity=identity,
+                    cookie_jar=cookie_jar,
+                    approved_origin=approved_origin,
+                    timeout=timeout,
                 )
             ),
         ),

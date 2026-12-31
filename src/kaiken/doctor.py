@@ -253,11 +253,14 @@ def _check_browser() -> CheckResult:
         return CheckResult(
             "browser",
             WARN,
-            "Playwright is not installed; the optional browser tool is unavailable.",
-            f"Install Kaiken from GitHub with `{GITHUB_INSTALL_COMMAND}`, then "
-            "`playwright install chromium`.",
+            "Playwright is not installed; the optional browser tool and authenticated CORS "
+            "browser proof are unavailable.",
+            f"Install Kaiken with the browser extra from GitHub: `{GITHUB_INSTALL_COMMAND}`, "
+            "then run `playwright install chromium`.",
         )
-    return CheckResult("browser", PASS, "Playwright is importable.")
+    return CheckResult(
+        "browser", PASS, "Playwright is importable; browser tool and cors_proof are available."
+    )
 
 
 def _check_mcp_extra() -> CheckResult:

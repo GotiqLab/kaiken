@@ -4,7 +4,7 @@
 
 Kaiken runs one private case per project through eight gated stages: Scope, Map, Pick, Prove, Report, Fix, Retest, Retro. Each stage has a gate made of plain code that the agent cannot talk its way past.
 
-It ships an MCP server so AI agents can drive it, 63 skill packs of methodology (web apps, APIs, authentication, access control, injection, SSRF, cloud, Kubernetes, supply chain, LLM and AI apps, AI agents and MCP servers, Active Directory, mobile apps and firmware reversing), 60 MCP tools, 33 gate checks, an optional Docker sandbox of common open-source tools, and reports in Markdown, HTML, JSON, CSV, SARIF and PDF. It also has its own LLM agent loop for autonomous scans from the command line. The core package is Python standard library only.
+It ships an MCP server so AI agents can drive it, 63 skill packs of methodology (web apps, APIs, authentication, access control, injection, SSRF, cloud, Kubernetes, supply chain, LLM and AI apps, AI agents and MCP servers, Active Directory, mobile apps and firmware reversing), 61 MCP tools, 33 gate checks, an optional Docker sandbox of common open-source tools, and reports in Markdown, HTML, JSON, CSV, SARIF and PDF. It also has its own LLM agent loop for autonomous scans from the command line. The core package is Python standard library only.
 
 Kaiken is a workflow harness, not a scanner. The host package does not ship scanner engines. It is for authorized testing only: your own systems, practice labs, or targets with written permission. Scans are read-only by default; active and write tests need a person's approval.
 

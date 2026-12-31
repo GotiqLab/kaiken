@@ -36,7 +36,8 @@ kaiken run ──> loop.py ──tools──┐               │          ├�
 | `untrusted.py` | Wraps text from the target in markers with a random id, so it cannot pose as Kaiken instructions. |
 | `errors.py` | `HarnessError`, the error type that people and agents can act on. |
 | `cli.py` | The `kaiken` command line: case commands, `run`, `scan`, `setup`, `doctor`, `runs`, `sandbox`, `skills`, `install`, `export`, `surface`, `proof`, `retest`, `verify`, `source`, `review-diff`, `import-har`, `import-spec`, `import-scan`, `preflight`, `watch`, `memory`, `known`, `mcp`. |
-| `mcp_server.py` | MCP server with 60 tools for host agents. |
+| `mcp_server.py` | MCP server with 61 tools for host agents. |
+| `corsproof.py` | Authenticated CORS browser proof: synthetic controlled/approved origins, three in-scope browser GETs, readable field names/types only. |
 | `runviewer.py` | Read-only localhost web page that shows one run's live state. Masked and bounded, binds a loopback address only, renders text only. |
 | `memory.py` | Opt-in per-target notes carried across runs. Masked at write, wrapped as untrusted on recall, bounded and per-target. |
 | `importscan.py` | Offline parse of nmap, nuclei and ffuf result files into surface leads. Refuses XML entity and external-DTD declarations. |
