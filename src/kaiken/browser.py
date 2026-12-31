@@ -48,10 +48,22 @@ from kaiken.surface import doc_source, is_template, normalize_path
 from kaiken.untrusted import break_fake_markers, wrap_untrusted
 
 BROWSER_INSTALL_HINT = (
-    "Browser tool needs Playwright. Install Kaiken with the browser extra from GitHub: "
+    "Browser tool needs Playwright (browser extra). Install Kaiken with the browser extra "
+    "from GitHub: "
     + GITHUB_INSTALL_COMMAND
-    + ", then run `playwright install chromium`."
+    + ", then run `playwright install chromium`. Run `kaiken doctor` to check availability."
 )
+
+
+def browser_extra_status() -> dict[str, Any]:
+    """Check whether the optional browser extra can be imported. Never launches a browser."""
+    try:
+        importlib.import_module("playwright.sync_api")
+    except Exception:
+        return {"available": False, "extra": "browser", "install": BROWSER_INSTALL_HINT}
+    return {"available": True, "extra": "browser", "install": ""}
+
+
 MAX_TEXT_CHARS = 8_000
 MAX_EVAL_CHARS = 8_000
 MAX_BLOCKED_SHOWN = 10
@@ -961,6 +973,50 @@ class BrowserSession:
                     "starts a new one with an empty session"
                 ) from None
 
+    def cors_proof(
+        self,
+        *,
+        url: str,
+        origin: str,
+        approved_origin: str,
+        cookies: list[dict[str, Any]],
+        timeout: int = 0,
+    ) -> dict[str, Any]:
+        """Run an isolated three-check CORS browser proof and return the raw checks."""
+        if timeout and (not isinstance(timeout, int) or isinstance(timeout, bool)):
+            raise HarnessError("timeout must be an integer number of milliseconds")
+        if timeout and not 100 <= timeout <= 60_000:
+            raise HarnessError("timeout must be between 100 and 60000 milliseconds")
+        if not isinstance(cookies, list):
+            raise HarnessError("cookies must be a list")
+        with self._lock:
+            if self._worker is None:
+                self._worker = _Worker()
+
+            def work() -> dict[str, Any]:
+                self._ensure()
+                from kaiken import corsproof
+
+                return corsproof.browser_checks(
+                    self,
+                    url=url,
+                    origin=origin,
+                    approved_origin=approved_origin,
+                    cookies=cookies,
+                    timeout=timeout,
+                )
+
+            limit = max(timeout or self.timeout_ms, 30_000) / 1000 + HANG_SECONDS
+            try:
+                result = self._worker.call(work, limit)
+            except TimeoutError:
+                self._abandon()
+                raise HarnessError(
+                    "the browser stopped responding, so it was dropped. The next browser action "
+                    "starts a new one with an empty session"
+                ) from None
+            return result if isinstance(result, dict) else {}
+
     def _perform(
         self, action: str, url: str, selector: str, text: str, script: str, timeout: int
     ) -> str:
@@ -1168,6 +1224,25 @@ class BrowserManager:
         if self.guard is not None:
             self.guard()
         return self.get().act(action, **kwargs)
+
+    def cors_proof(
+        self,
+        *,
+        url: str,
+        origin: str,
+        approved_origin: str,
+        cookies: list[dict[str, Any]],
+        timeout: int = 0,
+    ) -> dict[str, Any]:
+        if self.guard is not None:
+            self.guard()
+        return self.get().cors_proof(
+            url=url,
+            origin=origin,
+            approved_origin=approved_origin,
+            cookies=cookies,
+            timeout=timeout,
+        )
 
     def close(self) -> None:
         with self._lock:

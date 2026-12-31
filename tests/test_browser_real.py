@@ -208,3 +208,127 @@ def test_subagent_threads_can_use_the_browser(page, lab):
     thread.start()
     thread.join(30)
     assert len(results) == 1 and "/subagent" in results[0]
+
+
+class _CorsHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        origin = self.headers.get("Origin", "")
+        cookie = self.headers.get("Cookie", "")
+        self.server.seen.append({"path": self.path, "origin": origin, "cookie": "sid=" in cookie})
+        if self.path == "/profile-allowed":
+            if "sid=LABCOOKIE" not in cookie:
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"error":"auth"}')
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Vary", "Origin")
+            self.end_headers()
+            self.wfile.write(b'{"displayName":"Demo","role":"member"}')
+            return
+        if self.path == "/profile-wildcard":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(b'{"displayName":"Public"}')
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def log_message(self, *args):
+        return
+
+
+@pytest.fixture
+def cors_lab(tmp_path_factory):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _CorsHandler)
+    server.seen = []
+    server.url = f"http://127.0.0.1:{server.server_port}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    spy = ThreadingHTTPServer(("127.0.0.1", 0), _CorsHandler)
+    spy.seen = []
+    spy.url = f"http://127.0.0.1:{spy.server_port}"
+    threading.Thread(target=spy.serve_forever, daemon=True).start()
+    root = tmp_path_factory.mktemp("corsproject")
+    harness = Harness(root)
+    harness.init()
+    harness.set_field("scope.authorization", "Self-owned local CORS browser test range")
+    harness.set_field("scope.allow", [server.url])
+    harness.set_field("scope.budget", {"max_requests": 100})
+    harness.set_field("scope.rules", ["Read-only unless approved; local test range only."])
+    from kaiken.tools import _store_response_cookies
+
+    _store_response_cookies(
+        harness,
+        str(harness.case()["id"]),
+        "probe",
+        ["sid=LABCOOKIE; Path=/; SameSite=Lax; HttpOnly"],
+        server.url + "/profile-allowed",
+    )
+    policy = ScopePolicy(harness)
+    policy.REFRESH_SECONDS = 0.0
+    session = BrowserSession(root / "artifacts", policy)
+    yield session, server, spy, harness
+    session.close()
+    for item in (server, spy):
+        item.shutdown()
+        item.server_close()
+
+
+def test_cors_proof_reads_authenticated_response_and_blocks_wildcard(cors_lab):
+    import json
+
+    from kaiken import corsproof
+
+    session, server, spy, harness = cors_lab
+
+    class _Manager:
+        def cors_proof(self, **kwargs):
+            return session.cors_proof(**kwargs)
+
+    allowed = json.loads(
+        corsproof.run(
+            harness,
+            _Manager(),
+            url=server.url + "/profile-allowed",
+            origin=spy.url,
+            cookie_jar="probe",
+        )
+    )
+    assert allowed["verdict"] == "authenticated_cross_origin_readable"
+    assert allowed["checks"]["controlled_origin_authenticated"]["readable"] is True
+    assert allowed["checks"]["controlled_origin_authenticated"]["fields"] == {
+        "displayName": "string",
+        "role": "string",
+    }
+    assert allowed["checks"]["controlled_origin_unauthenticated"]["readable"] is False
+    assert allowed["checks"]["approved_origin_authenticated"]["readable"] is True
+    assert "Demo" not in json.dumps(allowed)
+    assert "LABCOOKIE" not in json.dumps(allowed)
+    # The controlled origin was never contacted; only the in-scope API was.
+    assert spy.seen == []
+    assert any(
+        item["path"] == "/profile-allowed" and item["origin"] == spy.url and item["cookie"]
+        for item in server.seen
+    )
+    assert harness.case()["usage"]["http_requests"] == 3
+
+    wildcard = json.loads(
+        corsproof.run(
+            harness,
+            _Manager(),
+            url=server.url + "/profile-wildcard",
+            origin=spy.url,
+            cookie_jar="probe",
+        )
+    )
+    assert wildcard["verdict"] == "blocked_by_browser"
+    assert wildcard["checks"]["controlled_origin_authenticated"]["readable"] is False
+    assert wildcard["checks"]["approved_origin_authenticated"]["readable"] is True
+    assert spy.seen == []

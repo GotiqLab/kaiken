@@ -36,7 +36,9 @@ Origin: https://target.test@kaiken-test.example
 - Expected safe result: only configured methods and headers are allowed, and `Access-Control-Allow-Credentials` is not paired with a wildcard. Vulnerable result: any origin with credentials can use write methods or sensitive headers. A permissive preflight is a lead until a cross-origin browser request actually reads private data or changes state.
 
 ### Browser proof
-- Start the loopback callback listener with a controlled HTML page that fetches the target with credentials:
+- Preferred compact workflow: `cors_proof` (MCP: `kaiken_cors_proof`) runs three browser-enforced GETs against one in-scope API URL: controlled origin with a named identity's cookie jar, controlled origin unauthenticated, and an approved-origin control (default the API origin). It reserves 3 requests, opens synthetic pages for the controlled/approved origins without contacting them, and reports readability plus readable JSON field names/types only, never response values or cookies. It needs the `[browser]` extra and `playwright install chromium`; without it the error gives the pinned install command and `kaiken doctor` checks availability.
+- A wildcard `Access-Control-Allow-Origin` on a preflight or plain response is not proof of a credentialed cross-origin read. Modern browsers reject `*` when credentials are included; the browser-readable result (or a blocked fetch) is the evidence.
+- If the compact tool is unavailable, use the browser tool directly. Start the loopback callback listener with a controlled HTML page that fetches the target with credentials:
 ```text
 oob_start(reply_content_type="text/html", reply_body="<script>fetch('{target_url}/api/me',{credentials:'include'}).then(r=>r.text()).then(t=>{document.title='READ:'+t.slice(0,80)})</script>")
 oob_new_url(label="cors")
@@ -59,7 +61,7 @@ oob_new_url(label="cors")
 - The reflected value came from your own proxy or test fixture.
 
 ## Limitations
-- The scope-checked `browser` blocks out-of-scope pages. Use the loopback callback listener with a custom HTML reply or a second in-scope origin; you cannot use an arbitrary external origin.
+- The scope-checked `browser` blocks out-of-scope pages. `cors_proof` supplies a synthetic controlled origin and fulfills its page locally, so that origin is never contacted; any other out-of-scope request is still blocked. For the general browser tool, use the loopback callback listener with a custom HTML reply or a second in-scope origin; you cannot use an arbitrary external origin.
 - The sandbox and browser do not provide a separate null-origin or sandboxed-iframe harness by default. Use `browser(action="evaluate")` to construct a sandboxed iframe from the controlled loopback page when needed, and record the result.
 - `http_request` can send an `Origin` header but does not enforce CORS; only the browser proof shows what a real browser exposes.
 
@@ -71,8 +73,8 @@ oob_new_url(label="cors")
 - State the impact in terms of the data or action reached, and note the SameSite or auth condition.
 
 ## With Kaiken
-- Tools: `http_request` (MCP: `kaiken_http_request`) with an `Origin` header, `http_diff` (MCP: `kaiken_http_diff`), `traffic_checks` (MCP: `kaiken_traffic_checks`), `browser` (MCP: `kaiken_browser`), `oob_start` and `oob_new_url` (MCP: `kaiken_oob`), `load_skill`.
-- Ready call: `http_request(method="GET", url="{target_url}/api/me", headers={"Origin": "https://kaiken-test.example"})`; then `http_diff(baseline_id="REQ-1", comparison_id="REQ-2")`; for the browser proof run the `oob_start` page and `browser(action="goto", url="...")`.
+- Tools: `http_request` (MCP: `kaiken_http_request`) with an `Origin` header, `http_diff` (MCP: `kaiken_http_diff`), `traffic_checks` (MCP: `kaiken_traffic_checks`), `cors_proof` (MCP: `kaiken_cors_proof`), `browser` (MCP: `kaiken_browser`), `oob_start` and `oob_new_url` (MCP: `kaiken_oob`), `load_skill`.
+- Ready call: `http_request(method="GET", url="{target_url}/api/me", headers={"Origin": "https://kaiken-test.example"})`; then `http_diff(baseline_id="REQ-1", comparison_id="REQ-2")`; for the authenticated browser proof call `cors_proof(url="{target_url}/api/me", origin="https://kaiken-cors.test", identity="test-user")` after `http_login(user="test-user")`, or use the `oob_start` page and `browser(action="goto", url="...")`.
 - Approval: read-only GET and OPTIONS requests with no body need no approval. Any write request, method override or request with a body needs the `http-write` approval; active tests need a hypothesis approval; never self-approve. The user records approvals with `kaiken approve H-1 --reason "why" --by NAME` (or `--allow-active` / `--allow-write` on `kaiken scan`).
 
 ## Sources

@@ -75,6 +75,7 @@ incomplete instead of treating them as clean.
 | Mark a hypothesis proven | `kaiken_prove` | `kaiken prove ID --proof "..." --evidence E-1` |
 | Record a lead, evidence, proof and report in one call | `kaiken_record_finding` | - |
 | Drive the scope-checked browser (events, page requests, dialog choice) | `kaiken_browser` | - |
+| Prove authenticated cross-origin readability in a browser (controlled origin, three GETs, field names/types only) | `kaiken_cors_proof` | - |
 | Run the local callback listener (start, new_url, poll, stop; custom reply or redirect) | `kaiken_oob` | - |
 | Run a code-decided vulnerability check with engine proof | `kaiken_checker` | - |
 | Manage planted secret canaries (hash-only store; add returns owner command) | `kaiken_canary` | `kaiken canary add`, `kaiken canary list`, `kaiken canary remove`, `kaiken canary check` |
@@ -529,7 +530,9 @@ address you test, or the call is refused before anything is sent.
 Use `kaiken_surface_sweep` to probe the untested read-only surface in one compact
 logged batch. MCP has the same toolbox as the own loop: `kaiken_browser` for the
 scope-checked browser actions (including `dialog` choice and masked event and
-page-load request reports), `kaiken_oob` for the local callback listener
+page-load request reports), `kaiken_cors_proof` for an authenticated CORS browser
+proof with a controlled origin, identity cookie jar and controls (wildcard
+preflight headers alone are not proof), `kaiken_oob` for the local callback listener
 (loopback only unless the server runs with `--oob-network`; optional reply
 fields set a validated custom reply or redirect), `kaiken_sandbox` for the
 read-only Docker sandbox (network off until a person records `shell-network`),
@@ -570,9 +573,10 @@ Set `KAIKEN_MODEL` and optionally `KAIKEN_PROVIDER`, or pass `--model` and
 
 The Docker sandbox is optional (Docker Desktop or Docker Engine). The default
 image is built from the bundled Kali Dockerfile: `kaiken sandbox build` (or it
-builds on first use). The browser tool, and MCP `kaiken_browser`, need the
-`[browser]` extra and `playwright install chromium`; without it the rest of the
-loop still works.
+builds on first use). The browser tool, MCP `kaiken_browser` and
+`kaiken_cors_proof` need the `[browser]` extra and `playwright install chromium`;
+without it the rest of the loop still works and the tools return the install
+command. Run `kaiken doctor` to check browser-extra availability.
 
 ## Install in a host
 

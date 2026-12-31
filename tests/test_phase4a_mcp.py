@@ -68,6 +68,7 @@ EXISTING_TOOLS = {
 }
 NEW_TOOLS = {
     "kaiken_browser",
+    "kaiken_cors_proof",
     "kaiken_oob",
     "kaiken_sandbox",
     "kaiken_skill",
@@ -216,6 +217,48 @@ def test_mcp_browser_action_uses_manager_and_live_scope_policy(tmp_path, monkeyp
 
             is_error, text = await _call(client, "kaiken_browser", {"action": "fly"})
             assert is_error is True
+
+    asyncio.run(scenario())
+
+
+def test_mcp_cors_proof_wires_manager_and_arguments(tmp_path, monkeypatch):
+    captured: dict = {}
+
+    def fake_run(harness, manager, **kwargs):
+        captured["harness"] = harness
+        captured["manager"] = manager
+        captured.update(kwargs)
+        return '{"verdict": "blocked_by_browser"}'
+
+    monkeypatch.setattr("kaiken.mcp_server.corsproof_module.run", fake_run)
+
+    async def scenario() -> None:
+        async with Client(build_server(tmp_path)) as client:
+            await _init(client)
+            await _set_scope(client, ["https://api.test"])
+            is_error, text = await _call(
+                client,
+                "kaiken_cors_proof",
+                {
+                    "url": "https://api.test/profile",
+                    "origin": "https://attacker.test",
+                    "identity": "operator",
+                    "cookie_jar": "probe",
+                    "approved_origin": "https://api.test",
+                    "timeout": 500,
+                },
+            )
+            assert is_error is False, text
+            assert text == '{"verdict": "blocked_by_browser"}'
+            assert captured["url"] == "https://api.test/profile"
+            assert captured["origin"] == "https://attacker.test"
+            assert captured["identity"] == "operator"
+            assert captured["cookie_jar"] == "probe"
+            assert captured["approved_origin"] == "https://api.test"
+            assert captured["timeout"] == 500
+            assert isinstance(captured["manager"], browser_module.BrowserManager)
+            assert isinstance(captured["manager"].policy, ScopePolicy)
+            assert Harness(tmp_path).case()["scope_locked"] is True
 
     asyncio.run(scenario())
 
@@ -1126,11 +1169,11 @@ def test_mcp_tls_cert_reaches_http_tools_and_can_be_configured(tmp_path):
     asyncio.run(scenario())
 
 
-def test_mcp_tool_surface_is_60_with_grouped_toolbox(tmp_path):
+def test_mcp_tool_surface_is_61_with_grouped_toolbox(tmp_path):
     async def scenario() -> None:
         items = await _tools(build_server(tmp_path))
         names = {tool.name for tool in items}
-        assert len(items) == 60
+        assert len(items) == 61
         assert names == EXISTING_TOOLS | NEW_TOOLS
         by_name = {tool.name: tool for tool in items}
 
@@ -1162,6 +1205,17 @@ def test_mcp_tool_surface_is_60_with_grouped_toolbox(tmp_path):
             "timeout",
             "dialog",
         }
+        cors_schema = by_name["kaiken_cors_proof"].input_schema
+        assert set(cors_schema["properties"]) >= {
+            "url",
+            "origin",
+            "identity",
+            "cookie_jar",
+            "approved_origin",
+            "timeout",
+        }
+        assert cors_schema["properties"]["origin"].get("default") == "https://kaiken-cors.test"
+        assert "browser extra" in by_name["kaiken_cors_proof"].description.lower()
         http_schema = by_name["kaiken_http_request"].input_schema
         assert {"body_base64", "cookie_jar"} <= set(http_schema["properties"])
         replay_schema = by_name["kaiken_http_replay"].input_schema
@@ -1381,8 +1435,8 @@ def test_mcp_tool_list_size_is_measured_and_bounded(tmp_path):
     if tools is None:
         tools = asyncio.run(server.list_tools())
     payload = json.dumps([tool.model_dump(mode="json", exclude_none=True) for tool in tools])
-    assert len(tools) == 60
-    assert len(payload) <= 56000, len(payload)
+    assert len(tools) == 61
+    assert len(payload) <= 58000, len(payload)
     assert len(INSTRUCTIONS) <= 700, len(INSTRUCTIONS)
     changelog = (Path(__file__).resolve().parents[1] / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "19,832" in changelog and "26,172" in changelog and "33,087" in changelog
@@ -1394,3 +1448,4 @@ def test_mcp_tool_list_size_is_measured_and_bounded(tmp_path):
     assert "54 tools" in changelog
     assert "58 tools" in changelog and "54,377" in changelog
     assert "60 tools" in changelog and "55,876" in changelog
+    assert "61 tools" in changelog and "57,129" in changelog
